@@ -1,0 +1,10 @@
+# Rule-based check without a trained model. Runs everywhere.
+label: "Regeln: Pflichtwerte (IsExternal, LoadBearing, PredefinedType)"
+description: >
+  Markiert fehlende Werte und schlägt naheliegende vor. Braucht kein ML-Modell.
+checkers:
+  - type: rules
+    name: pset-rules
+default_threshold: 0.75
+thresholds:
+  PredefinedType: 0.7
