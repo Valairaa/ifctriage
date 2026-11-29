@@ -35,6 +35,15 @@ uv run ruff check . && uv run ruff format --check . && uv run pytest
 cd frontend && npm run typecheck
 ```
 
+The same app also runs entirely in the browser (GitHub Pages, Python via Pyodide). If you change the server or the core, check that it still works there:
+
+```bash
+uv run python scripts/build_pages_wheels.py
+cd frontend && npm run build:pages && npx vite preview --outDir dist-pages
+```
+
+The browser has no threads: code that starts threads must have a fallback (see `tests/test_browser_ready.py`).
+
 - Python 3.12+, type hints and docstrings for public functions, `ruff` for style.
 - Write to IFC files through `ifcopenshell.api` only, and never convert between IFC schemas silently.
 - Add `pytest` tests for new behaviour; keep commits small with clear messages.

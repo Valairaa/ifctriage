@@ -4,6 +4,8 @@ AI-assisted IFC quality check: review only what's wrong, fix it, export IFC + BC
 
 IfcTriage runs checkers over an IFC model and hides everything that is plausible. You review only elements whose properties are **wrong** (❌) or where the checker **is not sure** (❓). You correct them one property at a time, or a whole group of similar elements at once, and export a corrected IFC, a BCF report and a change log. It runs locally in your browser; with a local language model, nothing leaves your machine.
 
+**Try it without installing anything: <https://valairaa.github.io/ifctriage/>**. The whole app, Python included, runs in your browser; the IFC model is not uploaded anywhere. See [Browser version](#browser-version).
+
 ## Status
 
 Works end to end with two checkers:
@@ -19,7 +21,8 @@ The app:
 - 3D view (three.js): the selected element in its status colour, similar elements lighter, click to pick; modes *Element*, *Umgebung* (a box with 1.5 m margin around the element, everything outside hidden and cut off) and *Gesamt*; smooth on large models (see [Viewer](#viewer))
 - the setup step explains both ways of checking (calculation or language model) and what each brings
 - correction assistant: accept the suggestion, apply it to all similar elements, keep the current value, or pick a valid value (yes/no, PredefinedType enum from the schema, classification codes with titles, text with the model's values as suggestions); undo also undoes bulk decisions
-- a reload keeps the review (while the server runs)
+- a reload keeps the review (while the server runs; not in the browser version)
+- runs as a local server (`ifctriage serve`) or entirely in the browser (GitHub Pages)
 - export: corrected IFC (`<name>_triage.ifc`, the original is never overwritten), BCF 3.0, CSV change log
 
 Not yet: section planes, saving a session to disk. See [Roadmap](#roadmap).
@@ -117,7 +120,34 @@ Model size matters. Tested locally with Ollama and `qwen2.5:7b` (16 GB RAM, abou
 
 Tests run the whole workflow (check, correct, BCF, GLB, API) in all three schemas and validate each corrected file with `ifcopenshell.validate`.
 
+## Browser version
+
+The GitHub Pages site is the same app without a server: Python ([Pyodide](https://pyodide.org)) runs in a Web Worker with IfcOpenShell for WebAssembly, and the unchanged FastAPI app answers the page's requests in-process (`src/ifctriage/browser.py`). The IFC file stays in the browser's memory.
+
+- **First visit**: about 40 MB (Pyodide from its CDN, about 15 MB of wheels from the site), then from the browser cache. Wheels sit in folders named after their content hash, so a new release never mixes with cached files.
+- **Large models**: measured on an M1 Pro (Edge):
+
+  | Model | Open | Check | Corrected IFC |
+  | --- | --- | --- | --- |
+  | 116 MB, 3578 elements | 16 s | 12 s | 15 s |
+  | 176 MB, 12088 elements | 16 s | 25 s | 42 s |
+
+  Browser memory (WebAssembly, at most 4 GB) allows models up to roughly 500 MB. For larger models, or many models a day, use `ifctriage serve`: it is faster (multi-threaded) and has no memory limit.
+- **Differences to the server**: one thread, so a check cannot be interrupted; *Abbrechen* restarts Python and the model has to be loaded again. A reload starts over.
+- **Language model**: cloud keys stay in the page's memory and go only to the provider. A local Ollama has to allow the page once: `OLLAMA_ORIGINS=https://valairaa.github.io` (then restart Ollama). Some browsers (e.g. Safari) block requests from an https page to `http://localhost`.
+
+Build it locally:
+
+```bash
+uv run python scripts/build_pages_wheels.py      # wheels -> frontend/pages-public/wheels
+cd frontend && npm run build:pages               # site -> frontend/dist-pages (VITE_BASE=/ifctriage/ for the subpath)
+```
+
+Publishing is automatic: `.github/workflows/pages.yml` runs the checks, builds the site and deploys it on every push to `main` (one-time setup: *Settings → Pages → Source: GitHub Actions*).
+
 ## Viewer
+
+Geometry comes from IfcOpenShell's Manifold kernel, which is 10 to 30 times faster than OpenCASCADE on real models (3578 elements: 1.3 s instead of 15.6 s); elements Manifold cannot mesh, or places far away from the rest of the model, are meshed again with OpenCASCADE.
 
 All elements live in two `BatchedMesh`es (one draw call each: solid and ghosted) instead of one mesh per element; visibility and colour are set per element. The scene is only rendered when something changes, and large models (over 2000 elements or 1.5 M triangles) render at a lower resolution while orbiting. On a 3578-element model (M1 Pro, element selected, whole model) this went from 17 to 60 frames per second.
 
@@ -163,11 +193,15 @@ src/ifctriage/
     llm_settings.py     the model set up in the app (keys in memory only)
   example.py            example model with deliberate gaps
   cli.py                `ifctriage serve`, `ifctriage example`
+  browser.py            the browser build: the API in-process in a Web Worker (Pyodide)
+scripts/
+  build_pages_wheels.py wheels for the browser build (IfcOpenShell WASM, pure-Python deps, IfcTriage)
 frontend/src/
   lib/                  API client, formatting (no React)
+    engine/             browser build: Web Worker with Python, and its fetch replacement
   i18n/messages.ts      all visible text
   features/ifc-triage/  the tool: upload, what to check, check, review (list, viewer, assistant), LLM settings
-tests/                  pytest: core, grouping, LLM (fake servers), API, all three schemas, picked properties
+tests/                  pytest: core, grouping, LLM (fake servers), API, all three schemas, picked properties, browser readiness
 ```
 
 ## Writing a checker
