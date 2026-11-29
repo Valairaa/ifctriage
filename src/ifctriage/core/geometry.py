@@ -46,6 +46,18 @@ def _settings() -> ifcopenshell.geom.settings:
     return settings
 
 
+GEOMETRY_LIBRARIES = ("manifold", "opencascade")
+"""Kernels in order of use: Manifold is fast (about 10-30x on real models), and
+OpenCASCADE handles what Manifold cannot (e.g. some curved or boolean shapes)."""
+
+OUTLIER_M = 2000.0
+"""A mesh this far from the rest of the model is re-meshed by the next kernel.
+
+Manifold in IfcOpenShell 0.9.1 (WebAssembly) drops the placement of some
+tessellated elements, which puts them at the origin, kilometres away in Swiss
+coordinates; one such element makes the whole model invisible in the viewer."""
+
+
 def mesh_elements(
     model: ifcopenshell.file,
     elements: list[ifcopenshell.entity_instance],
@@ -53,29 +65,65 @@ def mesh_elements(
 ) -> dict[str, trimesh.Trimesh]:
     """Triangulate `elements` in world coordinates (Z-up), keyed by GlobalId.
 
-    Elements without geometry, or whose geometry fails, are left out.
+    Each kernel of `GEOMETRY_LIBRARIES` gets the elements the previous ones could
+    not mesh. Elements without geometry, or whose geometry fails, are left out.
     """
     meshes: dict[str, trimesh.Trimesh] = {}
-    if not elements:
-        return meshes
+    remaining = list(elements)
+    for library in GEOMETRY_LIBRARIES:
+        if not remaining:
+            break
+        try:
+            _mesh_with(model, remaining, library, meshes, progress, len(elements))
+        except RuntimeError as error:  # kernel not available in this build
+            logger.warning("Geometry kernel %s failed: %s", library, error)
+            continue
+        if library != GEOMETRY_LIBRARIES[-1]:
+            for guid in misplaced(meshes):
+                logger.info("%s: %s misplaced it, retrying", guid, library)
+                del meshes[guid]
+        remaining = [el for el in remaining if el.GlobalId not in meshes]
+    if remaining:
+        logger.info("%d of %d elements have no geometry", len(remaining), len(elements))
+    return meshes
+
+
+def misplaced(meshes: dict[str, trimesh.Trimesh]) -> list[str]:
+    """Return the meshes more than `OUTLIER_M` away from the model's median."""
+    if len(meshes) < 3:
+        return []
+    guids = list(meshes)
+    centres = np.array([meshes[g].bounds.mean(axis=0) for g in guids])
+    distance = np.abs(centres - np.median(centres, axis=0)).max(axis=1)
+    return [g for g, d in zip(guids, distance, strict=True) if d > OUTLIER_M]
+
+
+def _mesh_with(
+    model: ifcopenshell.file,
+    elements: list[ifcopenshell.entity_instance],
+    library: str,
+    meshes: dict[str, trimesh.Trimesh],
+    progress: Progress,
+    total: int,
+) -> None:
     iterator = ifcopenshell.geom.iterator(
-        _settings(), model, multiprocessing.cpu_count(), include=elements
+        _settings(),
+        model,
+        multiprocessing.cpu_count(),  # 1 in the browser (no threads)
+        include=elements,
+        geometry_library=library,
     )
     if not iterator.initialize():
-        return meshes
+        return
     while True:
         shape = iterator.get()
         verts = np.asarray(shape.geometry.verts, dtype=np.float64).reshape(-1, 3)
         faces = np.asarray(shape.geometry.faces, dtype=np.int64).reshape(-1, 3)
         if len(faces):
             meshes[shape.guid] = trimesh.Trimesh(verts, faces, process=False)
-        progress(len(meshes) / len(elements))
+        progress(len(meshes) / total)
         if not iterator.next():
             break
-    missing = len(elements) - len(meshes)
-    if missing:
-        logger.info("%d of %d elements have no geometry", missing, len(elements))
-    return meshes
 
 
 def export_glb(meshes: dict[str, trimesh.Trimesh], path: Path) -> SceneExport:
