@@ -91,6 +91,29 @@ def apply_decisions(
         spec.write(model, element, value)
 
 
+def write_corrections(
+    model: ifcopenshell.file,
+    target: Path,
+    decisions: list[Decision],
+    properties: Mapping[str, PropertySpec] = PROPERTIES,
+) -> Path:
+    """Write `model` with `decisions` applied to `target`; `model` stays unchanged.
+
+    The changes are recorded as a transaction and undone after writing, so a
+    large model is not opened a second time (memory matters in the browser).
+    """
+    model.begin_transaction()
+    try:
+        apply_decisions(model, decisions, properties)
+    finally:
+        model.end_transaction()
+    try:
+        model.write(str(target))
+    finally:
+        model.undo()
+    return target
+
+
 def write_corrected_ifc(
     source: Path,
     target: Path,

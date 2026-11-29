@@ -11,8 +11,9 @@ import shutil
 import threading
 import uuid
 from collections import Counter
+from collections.abc import Callable
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, BinaryIO, Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
@@ -21,7 +22,7 @@ from starlette.background import BackgroundTask
 from ifctriage.core.bcf_export import write_bcf
 from ifctriage.core.changelog import write_changelog
 from ifctriage.core.context import build_context
-from ifctriage.core.corrections import write_corrected_ifc
+from ifctriage.core.corrections import write_corrections
 from ifctriage.core.custom_properties import (
     ClassificationProperty,
     PropertyChoice,
@@ -72,12 +73,21 @@ MAX_LISTED = 5
 """Classes and example values listed per property."""
 
 
+ProgressHook = Callable[[SessionOut], None]
+
+
 def build_router(
     store: SessionStore,
     profiles: dict[str, Profile],
     llm: LlmSettings | None = None,
+    on_progress: ProgressHook | None = None,
 ) -> APIRouter:
-    """Return the API router for a session store, profiles and LLM settings."""
+    """Return the API router for a session store, profiles and LLM settings.
+
+    `on_progress` gets the session after each progress step of a check. The
+    browser build needs it: there the check runs in the request itself (no
+    threads), so nobody can poll in the meantime.
+    """
     router = APIRouter()
     llm = llm or LlmSettings()
 
@@ -147,37 +157,7 @@ def build_router(
                 status.HTTP_400_BAD_REQUEST,
                 "Bitte eine .ifc-Datei hochladen (IFC-SPF, nicht .ifczip/.ifcxml).",
             )
-        session_id, directory = store.new_directory()
-        source = directory / "source.ifc"
-        try:
-            with source.open("wb") as target:
-                shutil.copyfileobj(file.file, target)
-            if source.stat().st_size == 0:
-                raise HTTPException(status.HTTP_400_BAD_REQUEST, "Die Datei ist leer.")
-            try:
-                model = open_model(source)
-            except UnsupportedSchemaError as error:
-                raise HTTPException(status.HTTP_400_BAD_REQUEST, str(error)) from None
-            except Exception:  # ifcopenshell raises several types for broken files
-                logger.exception("Could not open uploaded IFC")
-                raise HTTPException(
-                    status.HTTP_400_BAD_REQUEST, "Die Datei ist kein lesbares IFC."
-                ) from None
-            schema = model.schema_identifier
-        except BaseException:
-            shutil.rmtree(directory, ignore_errors=True)
-            raise
-        session = store.add(
-            Session(
-                id=session_id,
-                directory=directory,
-                source=source,
-                filename=filename,
-                schema=schema,
-                model=model,
-                element_count=len(checkable_elements(model)),
-            )
-        )
+        session = open_session(store, filename, lambda target: _copy(file.file, target))
         return _session_out(session)
 
     @router.get("/sessions/{session_id}", response_model=SessionOut)
@@ -227,11 +207,15 @@ def build_router(
             session.error, session.message = None, "Starte Prüfung"
             session.profile_id = profile.id
             session.cancel.clear()
-        threading.Thread(
-            target=_run_check,
-            args=(session, profile, llm.config() if profile.needs_llm else None, specs),
-            daemon=True,
-        ).start()
+        _start(
+            lambda: _run_check(
+                session,
+                profile,
+                llm.config() if profile.needs_llm else None,
+                specs,
+                on_progress,
+            )
+        )
         return _session_out(session)
 
     @router.post("/sessions/{session_id}/check/cancel", response_model=SessionOut)
@@ -325,9 +309,10 @@ def build_router(
         cleanup = BackgroundTask(target.unlink, missing_ok=True)
         try:
             if kind == "ifc":
-                write_corrected_ifc(
-                    session.source, target, decisions, session.properties
-                )
+                with session.lock:  # the model is changed while writing
+                    write_corrections(
+                        session.model, target, decisions, session.properties
+                    )
                 name, media = f"{session.stem}_triage.ifc", "application/x-step"
             elif kind == "bcf":
                 write_bcf(
@@ -353,11 +338,56 @@ def build_router(
     return router
 
 
+def open_session(
+    store: SessionStore, filename: str, fill: Callable[[Path], None]
+) -> Session:
+    """Create a session from an IFC file that `fill` writes to the given path.
+
+    Raises ``HTTPException`` (400) for an empty, unreadable or unsupported file
+    and removes the session directory again.
+    """
+    session_id, directory = store.new_directory()
+    source = directory / "source.ifc"
+    try:
+        fill(source)
+        if source.stat().st_size == 0:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Die Datei ist leer.")
+        try:
+            model = open_model(source)
+        except UnsupportedSchemaError as error:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, str(error)) from None
+        except Exception:  # ifcopenshell raises several types for broken files
+            logger.exception("Could not open uploaded IFC")
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST, "Die Datei ist kein lesbares IFC."
+            ) from None
+    except BaseException:
+        shutil.rmtree(directory, ignore_errors=True)
+        raise
+    return store.add(
+        Session(
+            id=session_id,
+            directory=directory,
+            source=source,
+            filename=filename,
+            schema=model.schema_identifier,
+            model=model,
+            element_count=len(checkable_elements(model)),
+        )
+    )
+
+
+def _copy(stream: BinaryIO, target: Path) -> None:
+    with target.open("wb") as out:
+        shutil.copyfileobj(stream, out)
+
+
 def _run_check(
     session: Session,
     profile: Profile,
     llm_config: LlmConfig | None,
     specs: dict[str, PropertySpec],
+    on_progress: ProgressHook | None = None,
 ) -> None:
     def progress(share: float, message: str | None = None) -> None:
         if session.cancel.is_set():
@@ -365,6 +395,8 @@ def _run_check(
         session.progress = share
         if message:
             session.message = message
+        if on_progress is not None:
+            on_progress(_session_out(session))
 
     try:
         context = build_context(
@@ -405,6 +437,14 @@ def _run_check(
         session.decisions = {}
         session.scene = scene
         session.state, session.progress, session.message = "done", 1.0, None
+
+
+def _start(job: Callable[[], None]) -> None:
+    """Run `job` in a background thread, or right now where there are none."""
+    try:
+        threading.Thread(target=job, daemon=True).start()
+    except RuntimeError:  # the browser (Pyodide) cannot start threads
+        job()
 
 
 def _finish(session: Session, state: CheckState, error: str | None) -> None:

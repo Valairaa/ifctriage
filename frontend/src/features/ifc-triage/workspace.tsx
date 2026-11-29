@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { t } from "@/i18n/messages";
-import { type LlmSettings, type Session, api } from "@/lib/api";
+import { type LlmSettings, type Session, api, inBrowser } from "@/lib/api";
 
 import { CheckStep } from "./check-step";
 import { LlmSettingsDialog } from "./llm-settings";
@@ -23,6 +23,22 @@ export function TriageWorkspace() {
   const [llm, setLlm] = useState<LlmSettings | null>(null);
   const [llmOpen, setLlmOpen] = useState(false);
   const [decided, setDecided] = useState(0);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  // Browser build: cancelling a check restarts Python, so the session is gone.
+  useEffect(() => {
+    if (!inBrowser) return;
+    let unsubscribe = () => {};
+    void import("@/lib/engine/browser-engine").then((engine) => {
+      unsubscribe = engine.onEngineReset(() => {
+        setSession(null);
+        sessionStorage.removeItem(SESSION_KEY);
+        setDecided(0);
+        setNotice(t.engine.reset);
+      });
+    });
+    return () => unsubscribe();
+  }, []);
 
   // A reload keeps the review: the session lives on the server until it stops.
   useEffect(() => {
@@ -84,7 +100,15 @@ export function TriageWorkspace() {
           {session && <button onClick={reset}>{t.newModel}</button>}
         </div>
       </header>
-      {!restoring && !session && <UploadStep onUploaded={setSession} />}
+      {notice && !session && <p className="notice">{notice}</p>}
+      {!restoring && !session && (
+        <UploadStep
+          onUploaded={(uploaded) => {
+            setNotice(null);
+            setSession(uploaded);
+          }}
+        />
+      )}
       {session?.state === "uploaded" && (
         <SetupStep
           session={session}

@@ -9,6 +9,19 @@ export const de = {
     `${n} Entscheidungen gehen verloren, wenn du nicht exportiert hast. Trotzdem ein neues Modell laden?`,
   errors: {
     offline: "Server nicht erreichbar. Läuft «ifctriage serve» noch?",
+    engine: (detail: string) => `Rechenkern im Browser: ${detail}`,
+  },
+  engine: {
+    python: "Lade Python im Browser …",
+    ifcopenshell: "Lade IfcOpenShell …",
+    idle: "Starte Rechenkern …",
+    ready: "Rechenkern bereit.",
+    failed: (detail: string) => `Rechenkern konnte nicht starten: ${detail}`,
+    firstLoad: "Beim ersten Besuch werden rund 40 MB geladen, danach kommt alles aus dem Cache.",
+    localOnly: "Läuft komplett in deinem Browser: Das Modell wird nirgends hochgeladen.",
+    reset: "Die Prüfung wurde abgebrochen. Dafür startet der Rechenkern im Browser neu: Bitte das Modell erneut laden.",
+    ollama: (origin: string) =>
+      `Im Browser muss Ollama diese Seite erlauben: einmal OLLAMA_ORIGINS=${origin} setzen und Ollama neu starten.`,
   },
   upload: {
     title: "IFC laden",
@@ -194,6 +207,7 @@ export const de = {
     ifcHint: "Kopie mit allen Änderungen; das Original bleibt unverändert.",
     bcfHint: "Änderungen und offene Befunde als BCF-Themen.",
     csvHint: "Alle Entscheidungen, auch belassene Werte.",
+    busy: "Erstelle …",
   },
   progress: (done: number, total: number) => `${done} / ${total} erledigt`,
 };

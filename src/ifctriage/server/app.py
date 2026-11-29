@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from ifctriage import __version__
 from ifctriage.core.profiles import load_profiles
 from ifctriage.server.llm_settings import LlmSettings
-from ifctriage.server.routes import build_router
+from ifctriage.server.routes import ProgressHook, build_router
 from ifctriage.server.sessions import SessionStore
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -30,6 +30,7 @@ def create_app(
     work_dir: Path | None = None,
     static_dir: Path = STATIC_DIR,
     llm: LlmSettings | None = None,
+    on_progress: ProgressHook | None = None,
 ) -> FastAPI:
     """Create the app with built-in profiles plus those in `profiles_dir`."""
     store = SessionStore(work_dir)
@@ -41,8 +42,10 @@ def create_app(
         store.clear()
 
     app = FastAPI(title="IfcTriage", version=__version__, lifespan=lifespan)
+    app.state.store = store  # the browser build opens files without an upload
     app.include_router(
-        build_router(store, profiles, llm or LlmSettings()), prefix="/api"
+        build_router(store, profiles, llm or LlmSettings(), on_progress),
+        prefix="/api",
     )
 
     if (static_dir / "index.html").exists():

@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useState } from "react";
 
 import { t } from "@/i18n/messages";
-import { type LlmSettings, api } from "@/lib/api";
+import { type LlmSettings, api, inBrowser } from "@/lib/api";
 
 interface Props {
   onClose: () => void;
@@ -154,6 +154,11 @@ export function LlmSettingsDialog({ onClose, onSaved }: Props) {
               spellCheck={false}
             />
             <small className="muted">{t.llm.baseUrlHint}</small>
+            {inBrowser && (
+              <small className="warning">
+                {t.engine.ollama(window.location.origin)}
+              </small>
+            )}
           </label>
         )}
 
