@@ -252,3 +252,9 @@ def test_without_setup_the_checker_explains(example_model: ifcopenshell.file) ->
     context = build_context(example_model)
     with pytest.raises(LlmError, match="Kein Sprachmodell"):
         run_triage(context, load_profiles()["llm"])
+
+
+def test_reasons_use_swiss_spelling() -> None:
+    from ifctriage.core.checkers.llm import _reason
+
+    assert _reason("Die äußere Wand") == "Die äussere Wand"

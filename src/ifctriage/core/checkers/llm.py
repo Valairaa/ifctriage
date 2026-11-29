@@ -149,7 +149,8 @@ def _confidence(raw: Any) -> float:
 
 
 def _reason(raw: Any) -> str | None:
-    text = str(raw or "").strip()
+    # Swiss spelling: small models write "ß" despite the prompt.
+    text = str(raw or "").strip().replace("ß", "ss")
     return text[:300] or None
 
 
