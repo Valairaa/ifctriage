@@ -198,7 +198,9 @@ export function LlmSettingsDialog({ onClose, onSaved }: Props) {
           {t.llm.loadModels}
         </button>
         {status && (
-          <p className={status.kind === "error" ? "error small" : "ok small"}>
+          <p
+            className={`small ${{ error: "error", ok: "ok", busy: "muted" }[status.kind]}`}
+          >
             {status.text}
           </p>
         )}

@@ -308,7 +308,7 @@ export function ReviewWorkspace({ session, onDecidedChange }: Props) {
               <button
                 key={m}
                 className={mode === m ? "active" : ""}
-                title={m === "context" ? t.viewer.contextLater : undefined}
+                title={t.viewer.hints[m]}
                 onClick={() => setMode(m)}
               >
                 {i + 1} {t.viewer.modes[m]}

@@ -64,6 +64,27 @@ export const de = {
       other: "anderer Typ",
     },
     unsupported: "nur Text und Ja/Nein werden geprüft",
+    methods: {
+      title: "Wie wird geprüft?",
+      chosen: "gewählt",
+      rules: {
+        title: "Berechnung",
+        tag: "ohne KI · lokal · sofort",
+        how: "Fehlende Werte werden markiert. Haben ähnliche Elemente (gleiche Klasse, Typ, Material, Dicke, Lage) einen gemeinsamen Wert, wird er vorgeschlagen: 6 von 6 gleich ergibt 86 % Sicherheit.",
+        gain: "Findet Lücken und Ausreisser in Sekunden, nachvollziehbar.",
+        limit: "Braucht ähnliche Elemente mit Werten; sind alle gleich falsch, merkt es das nicht.",
+      },
+      llm: {
+        title: "Sprachmodell",
+        tag: "KI · lokal oder Cloud",
+        how: "Ein Sprachmodell beurteilt jede Gruppe ähnlicher Elemente anhand von Klasse, Typ, Material, Massen, Lage und Namen und begründet seinen Vorschlag.",
+        gain: "Erkennt inhaltliche Widersprüche, z.B. Name «Innenwand», aber «aussenliegend: Ja», auch ohne Vorbilder im Modell.",
+        limit: "Langsamer und kann irren; in der Cloud gehen Elementdaten an den Anbieter.",
+      },
+      gainLabel: "Bringt",
+      limitLabel: "Grenze",
+      note: "Unter der Sicherheitsschwelle des Profils wird ein Befund «unsicher». Geschrieben wird nur, was du bestätigst.",
+    },
   },
   changeCheck: "Was prüfen?",
   confirmChangeCheck: (n: number) =>
@@ -133,7 +154,11 @@ export const de = {
   },
   viewer: {
     modes: { element: "Element", context: "Umgebung", all: "Gesamt" },
-    contextLater: "Umgebung folgt (Nachbarn per Toleranz)",
+    hints: {
+      element: "Nur das gewählte Element",
+      context: "Element mit Umgebung: Box mit 1.5 m Rand, alles ausserhalb ausgeblendet",
+      all: "Ganzes Modell, Rest durchscheinend",
+    },
     loading: "Lade 3D …",
     failed: "3D-Ansicht konnte nicht geladen werden.",
   },
@@ -156,7 +181,7 @@ export const de = {
     reason: "Begründung",
     by: "Quelle",
     similar: (n: number) =>
-      `${n} ähnliche Elemente mit gleichem Befund (in 3D hervorgehoben). «Für alle» entscheidet sie gemeinsam (Shift+Enter).`,
+      `${n} ähnliche Elemente mit gleichem Befund (in 3D heller hervorgehoben). «Für alle» entscheidet sie gemeinsam (Shift+Enter).`,
     otherProperties: "Weitere Eigenschaften dieses Elements",
     keys: "Enter übernehmen · Shift+Enter für alle ähnlichen · B belassen · J/K nächstes/voriges · U rückgängig · 1/3 Ansicht",
   },

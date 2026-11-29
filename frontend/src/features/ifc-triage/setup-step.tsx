@@ -11,6 +11,7 @@ import {
 } from "@/lib/api";
 
 import { DEFAULT_CHOICES, isOffered, loadChoices, saveChoices } from "./choices";
+import { MethodInfo } from "./method-info";
 import { PropertyPicker } from "./property-picker";
 
 interface Props {
@@ -103,6 +104,7 @@ export function SetupStep({ session, llm, onOpenLlm, onStarted }: Props) {
       {profile?.description && (
         <p className="muted small">{profile.description}</p>
       )}
+      <MethodInfo chosen={profile ? (profile.needsLlm ? "llm" : "rules") : null} />
       {profile?.needsLlm && (
         <div className={`llm-status${llmMissing ? " missing" : ""}`}>
           <span>

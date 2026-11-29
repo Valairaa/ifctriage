@@ -708,3 +708,53 @@ progress.mini {
   flex: 1 1 10rem;
   min-width: 0;
 }
+
+/* How a check works */
+
+.methods summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.method-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 0.6rem;
+  margin: 0.6rem 0 0.4rem;
+}
+
+.method {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.6rem 0.75rem;
+  background: var(--bg);
+}
+
+.method.chosen {
+  border-color: var(--accent);
+  background: var(--panel);
+}
+
+.method h4 {
+  margin: 0 0 0.3rem;
+  display: flex;
+  gap: 0.4rem;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+.method p {
+  margin: 0.25rem 0;
+  line-height: 1.4;
+}
+
+.badge {
+  margin-left: auto;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  padding: 0 0.45rem;
+}
