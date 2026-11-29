@@ -27,7 +27,17 @@ export function matchesFilter(finding: Finding, filter: Filter): boolean {
   }
 }
 
-/** Filter, group and sort: groups by size, items by confidence (surest first). */
+const RANK = { wrong: 2, unknown: 1, ok: 0 } as const;
+
+/** Open "wrong" findings first, then "unknown"; decided ones last. */
+function groupRank(items: Finding[]): number {
+  return Math.max(...items.map((f) => (f.decision ? -1 : RANK[f.status])));
+}
+
+/**
+ * Filter, group and sort. Groups with sure errors come first, then by size;
+ * items by confidence, so the surest errors are on top.
+ */
 export function buildGroups(
   findings: Finding[],
   elements: Record<string, ElementInfo>,
@@ -53,7 +63,11 @@ export function buildGroups(
       label,
       items: items.sort((a, b) => b.confidence - a.confidence),
     }))
-    .sort((a, b) => b.items.length - a.items.length);
+    .sort(
+      (a, b) =>
+        groupRank(b.items) - groupRank(a.items) ||
+        b.items.length - a.items.length,
+    );
 }
 
 interface Props {

@@ -42,11 +42,13 @@ export function ModelViewer({
   const containerRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<Viewer | null>(null);
   const onPickRef = useRef(onPick);
+  const statesRef = useRef(states);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     onPickRef.current = onPick;
-  }, [onPick]);
+    statesRef.current = states;
+  }, [onPick, states]);
 
   // Set up renderer, scene and controls once per scene URL.
   useEffect(() => {
@@ -107,8 +109,15 @@ export function ModelViewer({
         -((e.clientY - rect.top) / rect.height) * 2 + 1,
       );
       raycaster.setFromCamera(pointer, camera);
-      const visible = [...viewer.meshes.values()].filter((m) => m.visible);
-      const hit = raycaster.intersectObjects(visible, false)[0];
+      // Only elements with findings can be picked; ghosted context is
+      // click-through. Back faces are skipped, so an element the camera sits
+      // inside does not swallow every click.
+      const pickable = [...viewer.meshes.values()].filter(
+        (m) => m.visible && statesRef.current.has(guidOf(m)),
+      );
+      const hit = raycaster
+        .intersectObjects(pickable, false)
+        .find((h) => isFrontFace(h, raycaster.ray.direction));
       if (hit) onPickRef.current(guidOf(hit.object));
     };
     renderer.domElement.addEventListener("pointerdown", onDown);
@@ -163,11 +172,22 @@ export function ModelViewer({
       mesh.renderOrder = 0;
       // "context" falls back to "all" until neighbours are computed.
       mesh.visible = mode !== "element" || selectedGuid === null;
-      if (state) style(material, COLORS[state], selectedGuid ? 0.35 : 0.9);
-      else style(material, COLORS.neutral, selectedGuid ? 0.12 : 1);
+      if (state) style(material, COLORS[state], selectedGuid ? 0.22 : 0.9);
+      else style(material, COLORS.neutral, selectedGuid ? 0.08 : 1);
     });
     const selected = selectedGuid ? viewer.meshes.get(selectedGuid) : undefined;
-    if (selected) fitCamera(viewer, new THREE.Box3().setFromObject(selected));
+    if (selected) {
+      // Element mode zooms in; the other modes keep the whole model in view.
+      const model = viewer.root
+        ? new THREE.Box3().setFromObject(viewer.root)
+        : new THREE.Box3();
+      const modelSize = model.isEmpty()
+        ? 0
+        : model.getSize(new THREE.Vector3()).length();
+      const minDistance =
+        mode === "element" ? MIN_DISTANCE : Math.max(MIN_DISTANCE, modelSize);
+      fitCamera(viewer, new THREE.Box3().setFromObject(selected), minDistance);
+    }
   }, [selectedGuid, states, mode, loading]);
 
   return (
@@ -181,6 +201,15 @@ function guidOf(object: THREE.Object3D): string {
   return (object.userData.name as string | undefined) ?? object.name;
 }
 
+function isFrontFace(hit: THREE.Intersection, direction: THREE.Vector3) {
+  if (!hit.face) return true;
+  const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+  return normal.dot(direction) < 0;
+}
+
+// Minimum camera distance (m) when zooming to a small element.
+const MIN_DISTANCE = 6;
+
 function style(
   material: THREE.MeshStandardMaterial,
   color: number,
@@ -192,7 +221,8 @@ function style(
   material.depthWrite = opacity >= 1;
 }
 
-function fitCamera(viewer: Viewer, box: THREE.Box3) {
+/** Aim at `box`; stay at least `minDistance` away (e.g. to keep the model in view). */
+function fitCamera(viewer: Viewer, box: THREE.Box3, minDistance = MIN_DISTANCE) {
   if (box.isEmpty()) return;
   const centre = box.getCenter(new THREE.Vector3());
   const size = Math.max(box.getSize(new THREE.Vector3()).length(), 1);
@@ -201,6 +231,8 @@ function fitCamera(viewer: Viewer, box: THREE.Box3) {
     .sub(viewer.controls.target)
     .normalize();
   viewer.controls.target.copy(centre);
-  viewer.camera.position.copy(centre).addScaledVector(direction, size * 1.6);
+  viewer.camera.position
+    .copy(centre)
+    .addScaledVector(direction, Math.max(size * 2, minDistance));
   viewer.camera.updateProjectionMatrix();
 }
