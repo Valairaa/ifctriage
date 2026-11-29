@@ -21,6 +21,7 @@ connection, wrong key) stops the run.
 """
 
 import json
+from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from os import environ
@@ -215,22 +216,30 @@ class LlmChecker:
 
         findings: list[Finding] = []
         failed: list[LlmError] = []
+
+        def collect(done: int, job: _Job, ask: Callable[[], list[Finding]]) -> None:
+            try:
+                findings.extend(ask())
+            except LlmError as error:
+                if error.permanent:
+                    raise
+                failed.append(error)
+                findings.extend(self._failed(context, job, error))
+            progress(done / len(jobs), f"Sprachmodell: Gruppe {done}/{len(jobs)}")
+
         client = LlmClient(config)
         pool = ThreadPoolExecutor(max_workers=config.parallel)
         try:
-            futures: dict[Future, _Job] = {
-                pool.submit(self._ask, client, context, job): job for job in jobs
-            }
-            for done, future in enumerate(as_completed(futures), start=1):
-                job = futures[future]
-                try:
-                    findings.extend(future.result())
-                except LlmError as error:
-                    if error.permanent:
-                        raise
-                    failed.append(error)
-                    findings.extend(self._failed(context, job, error))
-                progress(done / len(jobs), f"Sprachmodell: Gruppe {done}/{len(jobs)}")
+            try:
+                futures: dict[Future, _Job] = {
+                    pool.submit(self._ask, client, context, job): job for job in jobs
+                }
+            except RuntimeError:  # no threads (browser): one group after another
+                for done, job in enumerate(jobs, start=1):
+                    collect(done, job, lambda j=job: self._ask(client, context, j))
+            else:
+                for done, future in enumerate(as_completed(futures), start=1):
+                    collect(done, futures[future], future.result)
         finally:
             # On error or cancel, don't wait for queued requests.
             pool.shutdown(wait=False, cancel_futures=True)
