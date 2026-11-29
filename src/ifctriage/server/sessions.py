@@ -18,12 +18,14 @@ from typing import Literal
 import ifcopenshell
 
 from ifctriage.core.geometry import SceneExport
+from ifctriage.core.grouping import GroupInfo
+from ifctriage.core.inventory import ModelInventory
 from ifctriage.core.model import Decision, ElementInfo, Finding
-from ifctriage.core.properties import ValueOptions
+from ifctriage.core.properties import PROPERTIES, PropertySpec, ValueOptions
 
 logger = logging.getLogger(__name__)
 
-CheckState = Literal["uploaded", "checking", "done", "error"]
+CheckState = Literal["uploaded", "checking", "done", "error", "cancelled"]
 FindingKey = tuple[str, str]
 """(GlobalId, property)"""
 
@@ -38,15 +40,23 @@ class Session:
     filename: str
     schema: str
     model: ifcopenshell.file
+    element_count: int
     state: CheckState = "uploaded"
     progress: float = 0.0
+    message: str | None = None
     error: str | None = None
     profile_id: str | None = None
+    inventory: ModelInventory | None = None
+    """Pset properties and classifications of the model, read on first request."""
+    properties: dict[str, PropertySpec] = field(default_factory=lambda: PROPERTIES)
+    """The properties of the last check (key -> spec), for decisions and export."""
     elements: dict[str, ElementInfo] = field(default_factory=dict)
     findings: dict[FindingKey, Finding] = field(default_factory=dict)
     options: dict[FindingKey, ValueOptions] = field(default_factory=dict)
     decisions: dict[FindingKey, Decision] = field(default_factory=dict)
+    groups: dict[str, GroupInfo] = field(default_factory=dict)
     scene: SceneExport | None = None
+    cancel: threading.Event = field(default_factory=threading.Event)
     lock: threading.Lock = field(default_factory=threading.Lock)
 
     @property
@@ -59,6 +69,8 @@ class SessionStore:
     """Thread-safe dictionary of sessions with their working directories."""
 
     def __init__(self, base_dir: Path | None = None) -> None:
+        if base_dir is not None:
+            base_dir.mkdir(parents=True, exist_ok=True)
         self._base_dir = base_dir
         self._sessions: dict[str, Session] = {}
         self._lock = threading.Lock()
@@ -88,6 +100,7 @@ class SessionStore:
             session = self._sessions.pop(session_id, None)
         if session is None:
             return False
+        session.cancel.set()
         shutil.rmtree(session.directory, ignore_errors=True)
         return True
 

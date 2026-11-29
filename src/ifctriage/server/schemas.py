@@ -2,7 +2,7 @@
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 
@@ -16,6 +16,7 @@ class ProfileOut(ApiModel):
     id: str
     label: str
     description: str
+    needs_llm: bool
 
 
 class SessionOut(ApiModel):
@@ -23,14 +24,62 @@ class SessionOut(ApiModel):
     filename: str
     schema_name: str
     element_count: int
-    state: Literal["uploaded", "checking", "done", "error"]
+    state: Literal["uploaded", "checking", "done", "error", "cancelled"]
     progress: float
+    message: str | None
     error: str | None
     profile_id: str | None
 
 
+class PropertyChoiceIn(ApiModel):
+    """One property to check: standard, any pset property, or a classification."""
+
+    source: Literal["standard", "pset", "classification"]
+    name: str = Field(min_length=1, max_length=255)
+    pset: str | None = Field(None, max_length=255)
+    kind: Literal["boolean", "text"] | None = None
+
+
 class CheckIn(ApiModel):
     profile_id: str
+    properties: list[PropertyChoiceIn] | None = Field(None, max_length=100)
+    """None checks the IFC standard properties."""
+
+
+class PropertyOut(ApiModel):
+    """A property the model offers for checking."""
+
+    source: Literal["standard", "pset", "classification"]
+    name: str
+    pset: str | None = None
+    kind: Literal["boolean", "text", "enum", "number", "other"]
+    supported: bool
+    elements: int
+    """Elements that have the property (standard: elements it applies to)."""
+    with_value: int
+    classes: list[str]
+    examples: list[Any]
+
+
+class PsetOut(ApiModel):
+    name: str
+    standard: bool
+    """An IFC standard pset (Pset_...), as opposed to a project or tool pset."""
+    properties: list[PropertyOut]
+
+
+class PropertiesOut(ApiModel):
+    element_count: int
+    standard: list[PropertyOut]
+    psets: list[PsetOut]
+    classifications: list[PropertyOut]
+
+
+class PropertyInfoOut(ApiModel):
+    """How a checked property is shown."""
+
+    label: str
+    source: Literal["standard", "pset", "classification"]
 
 
 class ElementOut(ApiModel):
@@ -42,8 +91,9 @@ class ElementOut(ApiModel):
 
 
 class OptionsOut(ApiModel):
-    kind: Literal["boolean", "enum"]
+    kind: Literal["boolean", "enum", "text"]
     values: list[Any]
+    labels: dict[str, str] | None = None
 
 
 class DecisionOut(ApiModel):
@@ -56,14 +106,21 @@ class DecisionOut(ApiModel):
 class FindingOut(ApiModel):
     guid: str
     property: str
+    property_label: str
     current_value: Any
     suggested_value: Any
     confidence: float
     status: Literal["ok", "wrong", "unknown"]
     reason: str | None
     checker: str
+    group: str | None
     options: OptionsOut
     decision: DecisionOut | None
+
+
+class GroupOut(ApiModel):
+    label: str
+    size: int
 
 
 class Summary(ApiModel):
@@ -76,12 +133,62 @@ class Summary(ApiModel):
 class FindingsOut(ApiModel):
     summary: Summary
     elements: dict[str, ElementOut]
+    groups: dict[str, GroupOut]
+    properties: dict[str, PropertyInfoOut]
     findings: list[FindingOut]
 
 
-class DecisionIn(ApiModel):
+class DecisionItem(ApiModel):
     guid: str
     property: str
     value: Any
     accepted_suggestion: bool = False
-    author: str = "ifctriage"
+
+
+class DecisionsIn(ApiModel):
+    items: list[DecisionItem] = Field(min_length=1, max_length=10_000)
+    author: str = Field("ifctriage", max_length=100)
+
+
+class FindingRef(ApiModel):
+    guid: str
+    property: str
+
+
+class UndoIn(ApiModel):
+    items: list[FindingRef] = Field(min_length=1, max_length=10_000)
+
+
+class ProviderOut(ApiModel):
+    id: str
+    label: str
+    base_url: str
+    cloud: bool
+    key_env: list[str]
+    key_source: Literal["app", "env"] | None
+
+
+class LlmSettingsOut(ApiModel):
+    provider: str
+    model: str
+    base_url: str | None
+    ready: bool
+    providers: list[ProviderOut]
+
+
+class LlmSettingsIn(ApiModel):
+    provider: str
+    model: str = ""
+    base_url: str | None = None
+    api_key: str | None = Field(None, max_length=500)
+    """None keeps the stored key, "" removes it."""
+
+
+class LlmProbeIn(ApiModel):
+    provider: str
+    base_url: str | None = None
+    api_key: str | None = Field(None, max_length=500)
+
+
+class LlmModelsOut(ApiModel):
+    models: list[str]
