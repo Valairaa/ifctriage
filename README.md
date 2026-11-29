@@ -2,19 +2,26 @@
 
 AI-assisted IFC quality check: review only what's wrong, fix it, export IFC + BCF.
 
-IfcTriage runs checkers over an IFC model and hides everything that is plausible. You review only elements whose properties are **wrong** (❌) or where the checker **is not sure** (❓). You correct them one property at a time and export a corrected IFC, a BCF report and a change log. It runs locally in your browser, so models stay on your machine.
+IfcTriage runs checkers over an IFC model and hides everything that is plausible. You review only elements whose properties are **wrong** (❌) or where the checker **is not sure** (❓). You correct them one property at a time, or a whole group of similar elements at once, and export a corrected IFC, a BCF report and a change log. It runs locally in your browser; with a local language model, nothing leaves your machine.
 
 ## Status
 
-Basic structure (MVP scaffold). Works end to end with a rule-based checker:
+Works end to end with two checkers:
 
-- upload IFC (IFC2X3, IFC4, IFC4X3), choose a check profile, progress bar
-- traffic-light overview, finding list (filter, group by property / class / storey, sorted by confidence)
-- 3D view (three.js) with the selected element coloured by status, modes *Element* and *Gesamt*
-- correction assistant: accept the suggestion with Enter, or pick a valid value (booleans, PredefinedType enum from the schema), undo
+- **Rules**: missing values, deviations from similar elements and obvious suggestions, no model needed
+- **Language model**: local (Ollama, LM Studio, vLLM) or with an API key for OpenAI, Google Gemini or Anthropic Claude; judges groups of similar elements
+
+The app:
+
+- upload IFC (IFC2X3, IFC4, IFC4X3; see [IFC schemas](#ifc-schemas)), progress with cancel
+- choose what to check: IFC standard properties, any property of any pset in the model (or one that is not there yet), classification systems; see [Choosing what to check](#choosing-what-to-check)
+- traffic-light overview, finding list (filter; group by property, similar elements, class or storey; surest errors first)
+- 3D view (three.js): the selected element in its status colour, similar elements highlighted, modes *Element* and *Gesamt*, click to pick
+- correction assistant: accept the suggestion, apply it to all similar elements, keep the current value, or pick a valid value (yes/no, PredefinedType enum from the schema, classification codes with titles, text with the model's values as suggestions); undo also undoes bulk decisions
+- a reload keeps the review (while the server runs)
 - export: corrected IFC (`<name>_triage.ifc`, the original is never overwritten), BCF 3.0, CSV change log
 
-Not yet: ensemble and LLM checkers (interfaces and stubs exist), *Umgebung* mode (neighbours), section planes, bulk correction, saving a session. See [Roadmap](#roadmap).
+Not yet: ensemble checker (interface and stub exist), *Umgebung* mode (neighbours), section planes, saving a session to disk. See [Roadmap](#roadmap).
 
 ## Quick start
 
@@ -23,11 +30,11 @@ Prerequisites: [uv](https://docs.astral.sh/uv/) and Node.js 22.
 ```bash
 uv sync                                   # Python 3.12 env with dev tools
 cd frontend && npm install && npm run build && cd ..
-uv run ifctriage example beispiel.ifc     # optional: small model with gaps
+uv run ifctriage example beispiel.ifc     # optional: small model with gaps, a project pset and a classification (--schema IFC2X3|IFC4|IFC4X3)
 uv run ifctriage serve --open             # http://127.0.0.1:8000
 ```
 
-`serve` binds to `127.0.0.1` by default. Options: `--port`, `--profiles DIR` (extra YAML profiles), `--work-dir DIR` (session files; default is the system temp directory).
+`serve` binds to `127.0.0.1` by default. Options: `--port`, `--profiles DIR` (extra YAML profiles), `--work-dir DIR` (session files; default is the system temp directory), `--llm-provider`, `--llm-model`, `--llm-base-url` (preset the language model).
 
 ### Frontend development
 
@@ -43,13 +50,79 @@ uv run ruff check . && uv run ruff format --check . && uv run pytest
 cd frontend && npm run typecheck
 ```
 
+## Choosing what to check
+
+After the upload, the step **Was prüfen?** lists what the model contains:
+
+| Source | What you pick | Checked elements | Valid values |
+| --- | --- | --- | --- |
+| IFC standard | `IsExternal`, `LoadBearing`, `PredefinedType` | classes whose standard pset (or schema) defines it | yes/no; the schema's enumeration |
+| Pset property | any pset, then any of its properties (count, type, example values shown) | the classes that carry the property somewhere in the model | yes/no; for text the values used in the model are offered and any other text is allowed |
+| New pset property | a pset and property name typed in, with type text or yes/no | every checked element | as above |
+| Classification | a classification system in the model (e.g. eBKP-H) | the classes that are classified in it | the codes used in the model, shown with their titles |
+
+- **Rules without a model**: besides fixed rules for standard properties, the rules checker compares each element with similar ones (same class, predefined type, type, materials, thickness, position). If k of n similar elements agree on a value, a missing value gets it as suggestion with confidence k/(n+1), so 6 of 6 gives 86 % and 2 of 2 only 67 % (below the threshold: *unsure*). A set value is flagged only when at least 3 and 80 % of the similar elements have another one.
+- **Language model**: gets each property with a description and the allowed values (codes with titles); for text it must choose a value used in the model.
+- **Number and list properties** (`IfcPropertyEnumeratedValue`) are shown but not checked yet.
+- **Writing**: always on the element, never on its type: changing a type's pset would change every element of that type. A new text keeps the IFC type the model uses (`IfcLabel`, `IfcText`, ...). A classification reference is replaced within the chosen system only.
+- The choice is remembered in the browser for the next model; **Was prüfen?** in the header starts a new check of the same model.
+
+## Language model
+
+Choose the profile «Sprachmodell: Plausibilität» and set up the model under **Sprachmodell** (top right): pick a provider, click **Verbindung testen & Modelle laden**, choose a model, save.
+
+| Provider | Endpoint | Key |
+| --- | --- | --- |
+| Local: Ollama | `http://localhost:11434/v1` (default) | none |
+| Local: LM Studio | `http://localhost:1234/v1` | none |
+| Local: vLLM or other OpenAI-compatible server | its `/v1` URL | none |
+| OpenAI | built in | `OPENAI_API_KEY` or typed in |
+| Google Gemini | OpenAI-compatible endpoint, built in | `GEMINI_API_KEY` / `GOOGLE_API_KEY` or typed in |
+| Anthropic Claude | Messages API, built in | `ANTHROPIC_API_KEY` or typed in |
+
+A key typed into the app stays in the server's memory until it stops; it is never written to disk, never sent back to the browser and removed from error messages. Environment variables are the better place for keys you use often. With a cloud provider, the app says so before the check: element facts (class, type, material, dimensions, position, properties, names) are sent, not the IFC file or geometry.
+
+### Groups, not single elements
+
+The language model is asked once per **group of similar elements**, not once per element:
+
+- **Easier review**: 40 identical exterior walls with an empty `IsExternal` are one decision. Findings stay per element (IFC and BCF are per element) but share a group, so *Für alle* applies one value to all of them.
+- **Consistent**: one verdict per group cannot contradict itself.
+- **Cheaper and faster**: requests scale with groups, not elements.
+
+Grouping itself is deterministic, not done by the model: same class, predefined type, type, materials, thickness, position (facade / roof / base, from the geometry) and the same current values. The model can name single members as exceptions, for example when a name says «Innenwand». Groups work for every checker, so bulk decisions work with the rules too.
+
+### Robustness
+
+- Answers are validated: unknown properties are ignored, values outside the schema make a finding *unsure*, a missing value is never "ok".
+- Timeouts, rate limits (`Retry-After`) and server errors are retried; a server that rejects `response_format` or `temperature` is asked again without it.
+- Setup errors (no connection, wrong key, unknown model) stop the check at once with a message that says what to do. A failed group only marks its own elements as *unsure*.
+- The element data in the prompt is marked as untrusted; the answer can only ever choose from the allowed values.
+
+## IFC schemas
+
+| Schema | File header | Notes |
+| --- | --- | --- |
+| IFC2X3 | `IFC2X3` | walls, columns, beams, windows and doors have no `PredefinedType` on the element, so it is not checked there; `Pset_CoveringCommon` has no `IsExternal`, `Pset_FootingCommon` no `LoadBearing` |
+| IFC4 | `IFC4` | |
+| IFC4.3 | `IFC4X3_ADD2` | `LoadBearing` also for roofs, ramps and stairs; more `PredefinedType` values (e.g. `APPROACH_SLAB`) |
+
+- A model is read and written in the schema it declares; the corrected copy keeps it. Nothing is converted.
+- Which property a class has comes from the schema's own property set templates, and the valid `PredefinedType` values come from the schema itself.
+- IFC2X3 requires an owner history on every new property set. Real IFC2X3 files have the user and application it needs; if a file lacks them, an "IfcTriage" entry is added.
+- Pre-release IFC 4.3 headers (`IFC4X3`, `IFC4X3_ADD1`) and other schemas (`IFC4X1`, …) are refused with a message that names the schema; ifcopenshell only ships the final IFC4X3_ADD2.
+
+Tests run the whole workflow (check, correct, BCF, GLB, API) in all three schemas and validate each corrected file with `ifcopenshell.validate`.
+
 ## Keyboard
 
 | Key | Action |
 | --- | --- |
 | J / ↓, K / ↑ | next / previous finding |
 | Enter | accept the suggestion |
-| U, Ctrl/Cmd+Z | undo the last decision |
+| Shift+Enter | accept it for all similar elements |
+| B | keep the current value |
+| U, Ctrl/Cmd+Z | undo the last decision (bulk decisions as a whole) |
 | 1 / 2 / 3 | view: element / surroundings / whole model |
 
 ## Structure
@@ -59,27 +132,36 @@ src/ifctriage/
   core/                 library: no HTTP, no sessions (embeddable, e.g. in bimvibe)
     model.py            Finding, Decision, ElementInfo
     elements.py         which elements are checked
-    properties.py       read / valid values / write per property (ifcopenshell.api only)
+    inventory.py        pset properties and classifications in the model
+    custom_properties.py  picked pset properties and classifications as checkable properties
+    ifc_schema.py       supported schemas, opening without conversion
+    properties.py       IFC standard properties: read / valid values / write (ifcopenshell.api only)
+    context.py          TriageContext: meshes once, facts, groups, LLM connection
+    facts.py            compact facts per element, position heuristic
+    grouping.py         deterministic groups of similar elements, likeness for the rules
+    llm.py              providers (local, OpenAI, Google, Anthropic), retries, errors
+    progress.py         progress callback and cancellation
     checkers/           plugin interface + registry
       base.py           Checker protocol, register(), create_checker()
       rules.py          rule-based checker (works without ML)
+      llm.py            language model checker, one request per group
       ensemble.py       stub: local ML ensemble
-      llm.py            stub: OpenAI-compatible APIs (Ollama, LM Studio, vLLM, cloud)
     profiles.py         YAML check profiles
     triage.py           runs checkers, applies thresholds ("AI doesn't know" -> unknown)
-    geometry.py         GLB for the viewer, node name = GlobalId, re-centred (LV95)
+    geometry.py         meshing; GLB for the viewer, node name = GlobalId, re-centred (LV95)
     corrections.py      writes decisions into a copy of the IFC
     bcf_export.py       BCF 3.0 with viewpoints
     changelog.py        CSV change log
-  profiles/             built-in profiles (default.yaml)
+  profiles/             built-in profiles (default.yaml, llm.yaml)
   server/               FastAPI: routes.build_router() is a mountable APIRouter
+    llm_settings.py     the model set up in the app (keys in memory only)
   example.py            example model with deliberate gaps
   cli.py                `ifctriage serve`, `ifctriage example`
 frontend/src/
   lib/                  API client, formatting (no React)
   i18n/messages.ts      all visible text
-  features/ifc-triage/  the tool: upload, check, review (list, viewer, assistant)
-tests/                  pytest: core and API
+  features/ifc-triage/  the tool: upload, what to check, check, review (list, viewer, assistant), LLM settings
+tests/                  pytest: core, grouping, LLM (fake servers), API, all three schemas, picked properties
 ```
 
 ## Writing a checker
@@ -92,7 +174,7 @@ def create(name: str, options: dict) -> Checker:
     return MyChecker(name=name, **options)
 ```
 
-`check(model, elements, progress)` returns one `Finding` per element and property: `status` is `ok`, `wrong` or `unknown`, plus `suggested_value`, `confidence` (0–1) and an optional `reason`. The triage run then applies the profile's threshold to every checker the same way: below the threshold, the status becomes `unknown`.
+`check(context, progress)` gets the `TriageContext` (model, elements, meshes, facts, groups, the properties of the run in `context.properties`, current values) and returns one `Finding` per element and property: `status` is `ok`, `wrong` or `unknown`, plus `suggested_value`, `confidence` (0–1) and an optional `reason`. It calls `progress(share, message)` regularly, which raises `CheckCancelledError` when the person cancels. The triage run then applies the profile's threshold to every checker the same way: below the threshold, the status becomes `unknown`.
 
 A profile (`src/ifctriage/profiles/*.yaml` or `--profiles DIR`):
 
@@ -106,15 +188,19 @@ thresholds:
   PredefinedType: 0.7
 ```
 
+A profile decides *how* to check (checkers, thresholds); *what* to check is chosen in the app. A checker option `properties: [IsExternal, ...]` limits a checker to some property keys (pset properties are keyed `<Pset>.<Property>`, classifications `classification:<System>`); thresholds use the same keys.
+
+An `llm` checker uses the model set up in the app, or its own connection for headless use (`provider`, `model`, `base_url`, `api_key_env`; see `profiles/llm.yaml`). The key itself never goes into a profile.
+
 ## Data and models
 
 Trained model weights are not part of this repository. `.gitignore` excludes IFC, BCF and model files.
 
 ## Roadmap
 
-1. **MVP**: port the ensemble as a plugin (shared feature module), IfcClass changes via `root.reassign_class`
-2. *Umgebung* mode (neighbours within a tolerance via `ifcopenshell.geom.tree`), horizontal and vertical section planes, section planes in BCF viewpoints, LLM adapter
-3. Bulk correction, reasons from feature importances, settings UI, saving and resuming sessions, training your own models
+1. Port the ensemble as a plugin (features from `context.meshes`), IfcClass changes via `root.reassign_class`
+2. *Umgebung* mode (neighbours within a tolerance via `ifcopenshell.geom.tree`, also as facts for the language model), horizontal and vertical section planes, section planes in BCF viewpoints
+3. Reasons from feature importances, profile settings in the UI, saving sessions to disk, training your own models
 
 Integration into bimvibe: [docs/bimvibe-integration.md](docs/bimvibe-integration.md).
 
