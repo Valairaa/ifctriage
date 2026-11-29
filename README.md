@@ -22,7 +22,7 @@ The app:
 - a reload keeps the review (while the server runs)
 - export: corrected IFC (`<name>_triage.ifc`, the original is never overwritten), BCF 3.0, CSV change log
 
-Not yet: ensemble checker (interface and stub exist), section planes, saving a session to disk. See [Roadmap](#roadmap).
+Not yet: section planes, saving a session to disk. See [Roadmap](#roadmap).
 
 ## Quick start
 
@@ -136,7 +136,7 @@ All elements live in two `BatchedMesh`es (one draw call each: solid and ghosted)
 
 ```
 src/ifctriage/
-  core/                 library: no HTTP, no sessions (embeddable, e.g. in bimvibe)
+  core/                 library: no HTTP, no sessions (embeddable in other apps)
     model.py            Finding, Decision, ElementInfo
     elements.py         which elements are checked
     inventory.py        pset properties and classifications in the model
@@ -152,7 +152,6 @@ src/ifctriage/
       base.py           Checker protocol, register(), create_checker()
       rules.py          rule-based checker (works without ML)
       llm.py            language model checker, one request per group
-      ensemble.py       stub: local ML ensemble
     profiles.py         YAML check profiles
     triage.py           runs checkers, applies thresholds ("AI doesn't know" -> unknown)
     geometry.py         meshing; GLB for the viewer, node name = GlobalId, re-centred (LV95)
@@ -201,16 +200,25 @@ An `llm` checker uses the model set up in the app, or its own connection for hea
 
 ## Data and models
 
-Trained model weights are not part of this repository. `.gitignore` excludes IFC, BCF and model files.
+IFC models, exports (BCF, GLB, CSV) and trained model weights are not part of this repository; `.gitignore` excludes them. A checker that needs weights loads them from a local path given in its profile.
 
 ## Roadmap
 
-1. Port the ensemble as a plugin (features from `context.meshes`), IfcClass changes via `root.reassign_class`
+1. Machine-learning checkers as plugins (features from `context.meshes`), IfcClass changes via `root.reassign_class`
 2. Neighbours as facts for the language model (`ifcopenshell.geom.tree`), horizontal and vertical section planes, section planes in BCF viewpoints
 3. Reasons from feature importances, profile settings in the UI, saving sessions to disk, training your own models
 
-Integration into bimvibe: [docs/bimvibe-integration.md](docs/bimvibe-integration.md).
-
 ## License
 
-Apache License 2.0, see [LICENSE](LICENSE).
+Copyright (C) 2026 Lukas Stöckli
+
+IfcTriage is dual-licensed:
+
+- **Open source**: [GNU Affero General Public License v3.0 or later](LICENSE) (AGPL-3.0-or-later). You may use, change and share it. If you distribute IfcTriage, or a program that includes it, or let others use it over a network (e.g. as a web service), you must publish the complete source code of your version under the AGPL as well.
+- **Commercial license**: for integrating IfcTriage into a closed-source product or service without the AGPL obligations. Ask via [GitHub](https://github.com/Valairaa).
+
+### Contributing
+
+Contributions are welcome. Before a pull request can be merged, you agree to the [Contributor Assignment Agreement](CLA.md): you assign the copyright of your contribution to the maintainer, who in turn keeps the project available under an open source license. This allows offering the commercial license without asking every contributor. Details in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+Third-party components keep their own licenses; notably `ifcopenshell` (LGPL-3.0) and `bcf-client` (GPL-3.0).

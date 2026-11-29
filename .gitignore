@@ -12,7 +12,7 @@ frontend/node_modules/
 # Built by `npm run build`; shipped in the wheel, not in git.
 src/ifctriage/server/static/
 
-# Models, reports and trained weights stay out of the repo.
+# Models, reports, exports and trained weights stay out of the repo.
 *.ifc
 *.ifczip
 *.bcf
@@ -20,6 +20,10 @@ src/ifctriage/server/static/
 *.pkl
 *.joblib
 *.onnx
+*.glb
+*.parquet
+*.xlsx
+*.csv
 
 # Secrets and local settings
 .env
@@ -27,4 +31,9 @@ src/ifctriage/server/static/
 !.env.example
 .DS_Store
 .vscode/
-.claude/settings.local.json
+.idea/
+.claude/
+*.log
+
+# Personal notes, not published
+docs/internal/

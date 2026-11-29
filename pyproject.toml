@@ -4,6 +4,9 @@ version = "0.1.0"
 description = "AI-assisted IFC quality check: review only what's wrong, fix it, export IFC + BCF."
 readme = "README.md"
 requires-python = ">=3.12"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
+authors = [{ name = "Lukas Stöckli" }]
 dependencies = [
   "bcf-client>=0.8",
   "fastapi>=0.115",
@@ -16,10 +19,6 @@ dependencies = [
   "trimesh>=4",
   "uvicorn[standard]>=0.32",
 ]
-
-[project.optional-dependencies]
-# Local ML checkers. Model weights are not shipped.
-ml = ["pandas>=2.2", "scikit-learn>=1.5", "xgboost>=2.1"]
 
 [project.scripts]
 ifctriage = "ifctriage.cli:main"
