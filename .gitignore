@@ -37,3 +37,7 @@ src/ifctriage/server/static/
 
 # Personal notes, not published
 docs/internal/
+
+# Browser build (GitHub Pages)
+frontend/pages-public/
+frontend/dist-pages/

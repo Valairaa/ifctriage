@@ -139,12 +139,26 @@ export class ApiError extends Error {}
 
 const BASE = import.meta.env.VITE_API_BASE ?? "/api";
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+/**
+ * Where the API runs: "server" (`ifctriage serve`) or "browser" (the GitHub
+ * Pages build: Python in a Web Worker, nothing is uploaded anywhere).
+ */
+export const inBrowser = import.meta.env.VITE_ENGINE === "browser";
+
+async function send(url: string, init?: RequestInit): Promise<Response> {
+  if (!inBrowser) return fetch(url, init);
+  const { engineFetch } = await import("./engine/browser-engine");
+  return engineFetch(url, init);
+}
+
+async function respond(path: string, init?: RequestInit): Promise<Response> {
   let response: Response;
   try {
-    response = await fetch(`${BASE}${path}`, init);
-  } catch {
-    throw new ApiError(t.errors.offline);
+    response = await send(`${BASE}${path}`, init);
+  } catch (error) {
+    throw new ApiError(
+      inBrowser ? t.errors.engine((error as Error).message) : t.errors.offline,
+    );
   }
   if (!response.ok) {
     let detail: unknown;
@@ -157,8 +171,26 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       typeof detail === "string" ? detail : `Fehler ${response.status}`,
     );
   }
+  return response;
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await respond(path, init);
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
+}
+
+/** Save a response as a file, named as the server suggests. */
+async function saveAs(response: Response, fallback: string): Promise<void> {
+  const disposition = response.headers.get("content-disposition") ?? "";
+  const match = /filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i.exec(disposition);
+  const name = match ? decodeURIComponent(match[1] ?? match[2]) : fallback;
+  const url = URL.createObjectURL(await response.blob());
+  const link = Object.assign(document.createElement("a"), { href: url, download: name });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
 function json(method: string, body: unknown): RequestInit {
@@ -225,10 +257,15 @@ export const api = {
       (r) => r.models,
     ),
 
-  sceneUrl: (id: string) => `${BASE}/sessions/${id}/model.glb`,
+  /** The GLB of a checked model (works with the server and in the browser). */
+  scene: (id: string) =>
+    respond(`/sessions/${id}/model.glb`).then((r) => r.arrayBuffer()),
 
-  exportUrl: (id: string, kind: ExportKind) =>
-    `${BASE}/sessions/${id}/export/${kind}`,
+  /** Download an export (corrected IFC, BCF or CSV). */
+  download: (id: string, kind: ExportKind) =>
+    respond(`/sessions/${id}/export/${kind}`).then((r) =>
+      saveAs(r, `ifctriage.${kind}`),
+    ),
 };
 
 export const findingKey = (f: { guid: string; property: string }) =>

@@ -4,6 +4,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
 import { t } from "@/i18n/messages";
+import { api } from "@/lib/api";
 
 export type ViewMode = "element" | "context" | "all";
 export type ElementState = "wrong" | "unknown" | "done";
@@ -24,7 +25,7 @@ const LARGE_ELEMENTS = 2000;
 const LARGE_TRIANGLES = 1_500_000;
 
 interface Props {
-  sceneUrl: string;
+  sessionId: string;
   selectedGuid: string | null;
   /** Elements a bulk decision would change along with the selected one. */
   highlighted: Set<string>;
@@ -61,7 +62,7 @@ type Role = { batch: "solid" | "ghost"; color: number; alpha: number } | null;
 
 /** three.js viewer for the GLB of a check (node name = IFC GlobalId). */
 export function ModelViewer({
-  sceneUrl,
+  sessionId,
   selectedGuid,
   highlighted,
   states,
@@ -174,9 +175,14 @@ export function ModelViewer({
     let disposed = false;
     setLoading(true);
     setFailed(false);
-    new GLTFLoader().load(
-      sceneUrl,
-      (gltf) => {
+    const failed = () => {
+      setLoading(false);
+      setFailed(true);
+    };
+    // Through the API client: from the server, or from Python in the browser.
+    api.scene(sessionId).then((data) => {
+      if (disposed) return;
+      new GLTFLoader().parse(data, "", (gltf) => {
         if (disposed) return;
         const stats = buildBatches(viewer, gltf.scene);
         large =
@@ -188,13 +194,8 @@ export function ModelViewer({
         fitCamera(viewer, viewer.modelBox);
         setLoading(false);
         request();
-      },
-      undefined,
-      () => {
-        setLoading(false);
-        setFailed(true);
-      },
-    );
+      }, failed);
+    }, failed);
 
     return () => {
       disposed = true;
@@ -211,7 +212,7 @@ export function ModelViewer({
       container.removeChild(renderer.domElement);
       viewerRef.current = null;
     };
-  }, [sceneUrl]);
+  }, [sessionId]);
 
   // Who shows where: the selection solid in its status colour, similar
   // elements solid too, the rest ghosted (or hidden outside the context box).

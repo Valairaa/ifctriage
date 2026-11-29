@@ -316,7 +316,7 @@ export function ReviewWorkspace({ session, onDecidedChange }: Props) {
             ))}
           </div>
           <ModelViewer
-            sceneUrl={api.sceneUrl(session.id)}
+            sessionId={session.id}
             selectedGuid={selected?.guid ?? null}
             highlighted={highlighted}
             states={states}

@@ -3,6 +3,8 @@ import { useState } from "react";
 import { t } from "@/i18n/messages";
 import { type Session, api } from "@/lib/api";
 
+import { EngineStatus, useEngineState } from "./engine-status";
+
 interface Props {
   onUploaded: (session: Session) => void;
 }
@@ -13,6 +15,8 @@ export function UploadStep({ onUploaded }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  const engine = useEngineState();
+  const starting = engine.stage !== "ready" && engine.stage !== "failed";
 
   const chooseFile = (chosen: File | null) => {
     setError(null);
@@ -69,10 +73,10 @@ export function UploadStep({ onUploaded }: Props) {
         )}
       </label>
       <button className="primary" disabled={!file || busy} onClick={upload}>
-        {busy ? t.upload.uploading : t.upload.next}
+        {busy ? (starting ? t.engine.idle : t.upload.uploading) : t.upload.next}
       </button>
       {error && <p className="error">{error}</p>}
-      <p className="muted small">{t.upload.localOnly}</p>
+      <EngineStatus />
     </div>
   );
 }
