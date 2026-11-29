@@ -16,12 +16,13 @@ The app:
 - upload IFC (IFC2X3, IFC4, IFC4X3; see [IFC schemas](#ifc-schemas)), progress with cancel
 - choose what to check: IFC standard properties, any property of any pset in the model (or one that is not there yet), classification systems; see [Choosing what to check](#choosing-what-to-check)
 - traffic-light overview, finding list (filter; group by property, similar elements, class or storey; surest errors first)
-- 3D view (three.js): the selected element in its status colour, similar elements highlighted, modes *Element* and *Gesamt*, click to pick
+- 3D view (three.js): the selected element in its status colour, similar elements lighter, click to pick; modes *Element*, *Umgebung* (a box with 1.5 m margin around the element, everything outside hidden and cut off) and *Gesamt*; smooth on large models (see [Viewer](#viewer))
+- the setup step explains both ways of checking (calculation or language model) and what each brings
 - correction assistant: accept the suggestion, apply it to all similar elements, keep the current value, or pick a valid value (yes/no, PredefinedType enum from the schema, classification codes with titles, text with the model's values as suggestions); undo also undoes bulk decisions
 - a reload keeps the review (while the server runs)
 - export: corrected IFC (`<name>_triage.ifc`, the original is never overwritten), BCF 3.0, CSV change log
 
-Not yet: ensemble checker (interface and stub exist), *Umgebung* mode (neighbours), section planes, saving a session to disk. See [Roadmap](#roadmap).
+Not yet: ensemble checker (interface and stub exist), section planes, saving a session to disk. See [Roadmap](#roadmap).
 
 ## Quick start
 
@@ -92,6 +93,8 @@ The language model is asked once per **group of similar elements**, not once per
 
 Grouping itself is deterministic, not done by the model: same class, predefined type, type, materials, thickness, position (facade / roof / base, from the geometry) and the same current values. The model can name single members as exceptions, for example when a name says «Innenwand». Groups work for every checker, so bulk decisions work with the rules too.
 
+Model size matters. Tested locally with Ollama and `qwen2.5:7b` (16 GB RAM, about 1.5 minutes for the example model): it works end to end, but a 7B model makes content mistakes (e.g. calls facade walls internal). For reliable verdicts use a larger local model or a cloud provider; every suggestion still needs a person's decision.
+
 ### Robustness
 
 - Answers are validated: unknown properties are ignored, values outside the schema make a finding *unsure*, a missing value is never "ok".
@@ -113,6 +116,10 @@ Grouping itself is deterministic, not done by the model: same class, predefined 
 - Pre-release IFC 4.3 headers (`IFC4X3`, `IFC4X3_ADD1`) and other schemas (`IFC4X1`, …) are refused with a message that names the schema; ifcopenshell only ships the final IFC4X3_ADD2.
 
 Tests run the whole workflow (check, correct, BCF, GLB, API) in all three schemas and validate each corrected file with `ifcopenshell.validate`.
+
+## Viewer
+
+All elements live in two `BatchedMesh`es (one draw call each: solid and ghosted) instead of one mesh per element; visibility and colour are set per element. The scene is only rendered when something changes, and large models (over 2000 elements or 1.5 M triangles) render at a lower resolution while orbiting. On a 3578-element model (M1 Pro, element selected, whole model) this went from 17 to 60 frames per second.
 
 ## Keyboard
 
@@ -199,7 +206,7 @@ Trained model weights are not part of this repository. `.gitignore` excludes IFC
 ## Roadmap
 
 1. Port the ensemble as a plugin (features from `context.meshes`), IfcClass changes via `root.reassign_class`
-2. *Umgebung* mode (neighbours within a tolerance via `ifcopenshell.geom.tree`, also as facts for the language model), horizontal and vertical section planes, section planes in BCF viewpoints
+2. Neighbours as facts for the language model (`ifcopenshell.geom.tree`), horizontal and vertical section planes, section planes in BCF viewpoints
 3. Reasons from feature importances, profile settings in the UI, saving sessions to disk, training your own models
 
 Integration into bimvibe: [docs/bimvibe-integration.md](docs/bimvibe-integration.md).
