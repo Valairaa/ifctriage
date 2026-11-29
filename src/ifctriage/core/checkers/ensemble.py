@@ -2,8 +2,9 @@
 
 Not ported yet. The plan:
 
-- move the 73 geometric features of ``geometric_extraction_helper.py`` into a
-  reusable ``ifctriage.core.features`` module
+- compute the 73 geometric features from ``context.meshes`` (triangulated once
+  per run) in a reusable ``ifctriage.core.features`` module, ported from
+  ``geometric_extraction_helper.py``
 - load the three models from ``options.model_dir`` (weights are not shipped;
   they are trained separately)
 - average the class probabilities per label, compare the top class with the
@@ -20,10 +21,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-import ifcopenshell
-
-from ifctriage.core.checkers.base import Progress, register
+from ifctriage.core.checkers.base import register
+from ifctriage.core.context import TriageContext
 from ifctriage.core.model import Finding
+from ifctriage.core.progress import Progress
 
 
 @dataclass
@@ -36,12 +37,7 @@ class EnsembleChecker:
         default_factory=lambda: ["IsExternal", "LoadBearing", "PredefinedType"]
     )
 
-    def check(
-        self,
-        model: ifcopenshell.file,
-        elements: list[ifcopenshell.entity_instance],
-        progress: Progress | None = None,
-    ) -> list[Finding]:
+    def check(self, context: TriageContext, progress: Progress) -> list[Finding]:
         """Not implemented yet."""
         raise NotImplementedError(
             "The ensemble checker is not ported yet. Use the 'rules' checker."

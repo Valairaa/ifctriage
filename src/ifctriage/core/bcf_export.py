@@ -50,7 +50,8 @@ def write_bcf(
 ) -> Path:
     """Write the BCF file and return its path."""
     bcf = BcfXml.create_new(project_name)
-    for decision in decisions:
+    # Confirmations (value kept) change nothing; they stay in the change log only.
+    for decision in (d for d in decisions if not d.is_confirmation):
         info = elements.get(decision.guid)
         confidence = (
             f", Konfidenz {decision.confidence:.0%}"

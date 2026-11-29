@@ -1,20 +1,17 @@
 """The interface every checker meets, and the registry of checker types.
 
-A checker gets the opened model and the elements to check, and returns one
-`Finding` per element and property it has an opinion on. It sets ``status`` from
-its own view; the triage run then applies the profile's thresholds uniformly
-(see `ifctriage.core.triage`).
+A checker gets the `TriageContext` (model, elements, meshes, facts, groups) and
+returns one `Finding` per element and property it has an opinion on. It sets
+``status`` from its own view; the triage run then applies the profile's
+thresholds uniformly (see `ifctriage.core.triage`).
 """
 
 from collections.abc import Callable
 from typing import Any, Protocol
 
-import ifcopenshell
-
+from ifctriage.core.context import TriageContext
 from ifctriage.core.model import Finding
-
-Progress = Callable[[float], None]
-"""Callback with the share of work done, 0 to 1."""
+from ifctriage.core.progress import Progress
 
 
 class Checker(Protocol):
@@ -23,13 +20,11 @@ class Checker(Protocol):
     name: str
     properties: list[str]
 
-    def check(
-        self,
-        model: ifcopenshell.file,
-        elements: list[ifcopenshell.entity_instance],
-        progress: Progress | None = None,
-    ) -> list[Finding]:
-        """Return the findings for `elements`."""
+    def check(self, context: TriageContext, progress: Progress) -> list[Finding]:
+        """Return the findings for ``context.elements``.
+
+        Call `progress` regularly; it raises `CheckCancelledError` on cancel.
+        """
         ...
 
 

@@ -1,4 +1,4 @@
-"""GLB scene for the three.js viewer: one node per element, named by its GlobalId.
+"""Triangulation and the GLB scene for the viewer (one node per GlobalId).
 
 Same conventions as bimvibe's ``app/shared/glb.py``:
 
@@ -20,9 +20,12 @@ import ifcopenshell.geom
 import numpy as np
 import trimesh
 
+from ifctriage.core.progress import Progress, ignore_progress
+
 logger = logging.getLogger(__name__)
 
 NEUTRAL_RGBA = [0.78, 0.78, 0.76, 1.0]
+Point = tuple[float, float, float]
 
 
 @dataclass
@@ -30,11 +33,10 @@ class SceneExport:
     """Result of a GLB export."""
 
     path: Path
-    origin: tuple[float, float, float]
+    origin: Point
     """Offset subtracted from IFC world coordinates (Z-up, metres)."""
     meshed: int
-    failed: int
-    centres: dict[str, tuple[float, float, float]]
+    centres: dict[str, Point]
     """Bounding-box centre per GlobalId (IFC world coordinates), for BCF cameras."""
 
 
@@ -45,9 +47,14 @@ def _settings() -> ifcopenshell.geom.settings:
 
 
 def mesh_elements(
-    model: ifcopenshell.file, elements: list[ifcopenshell.entity_instance]
+    model: ifcopenshell.file,
+    elements: list[ifcopenshell.entity_instance],
+    progress: Progress = ignore_progress,
 ) -> dict[str, trimesh.Trimesh]:
-    """Triangulate `elements` in world coordinates (Z-up), keyed by GlobalId."""
+    """Triangulate `elements` in world coordinates (Z-up), keyed by GlobalId.
+
+    Elements without geometry, or whose geometry fails, are left out.
+    """
     meshes: dict[str, trimesh.Trimesh] = {}
     if not elements:
         return meshes
@@ -62,18 +69,17 @@ def mesh_elements(
         faces = np.asarray(shape.geometry.faces, dtype=np.int64).reshape(-1, 3)
         if len(faces):
             meshes[shape.guid] = trimesh.Trimesh(verts, faces, process=False)
+        progress(len(meshes) / len(elements))
         if not iterator.next():
             break
+    missing = len(elements) - len(meshes)
+    if missing:
+        logger.info("%d of %d elements have no geometry", missing, len(elements))
     return meshes
 
 
-def export_glb(
-    model: ifcopenshell.file,
-    elements: list[ifcopenshell.entity_instance],
-    path: Path,
-) -> SceneExport:
-    """Write the elements as a GLB scene to `path`."""
-    meshes = mesh_elements(model, elements)
+def export_glb(meshes: dict[str, trimesh.Trimesh], path: Path) -> SceneExport:
+    """Write the meshes as a GLB scene to `path`."""
     scene = trimesh.Scene()
     origin = np.zeros(3)
     if meshes:
@@ -97,31 +103,19 @@ def export_glb(
         dummy = trimesh.Trimesh(np.zeros((3, 3)), np.array([[0, 1, 2]]))
         scene.add_geometry(dummy, node_name="__empty__", geom_name="__empty__")
     path.write_bytes(scene.export(file_type="glb"))
-    failed = len(elements) - len(meshes)
-    if failed:
-        logger.info("%d of %d elements have no geometry", failed, len(elements))
     return SceneExport(
         path=path,
         origin=(float(origin[0]), float(origin[1]), float(origin[2])),
         meshed=len(meshes),
-        failed=failed,
-        centres=_centres(meshes),
+        centres=centres(meshes),
     )
 
 
-def element_centres(
-    model: ifcopenshell.file, elements: list[ifcopenshell.entity_instance]
-) -> dict[str, tuple[float, float, float]]:
-    """Return the bounding-box centre of each meshed element (IFC world coords)."""
-    return _centres(mesh_elements(model, elements))
-
-
-def _centres(
-    meshes: dict[str, trimesh.Trimesh],
-) -> dict[str, tuple[float, float, float]]:
-    centres = {}
+def centres(meshes: dict[str, trimesh.Trimesh]) -> dict[str, Point]:
+    """Return the bounding-box centre of each mesh (IFC world coordinates)."""
+    result = {}
     for guid, mesh in meshes.items():
         lo, hi = mesh.bounds
         centre = (lo + hi) / 2.0
-        centres[guid] = (float(centre[0]), float(centre[1]), float(centre[2]))
-    return centres
+        result[guid] = (float(centre[0]), float(centre[1]), float(centre[2]))
+    return result

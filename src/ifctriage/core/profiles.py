@@ -31,6 +31,13 @@ class Profile(BaseModel):
     default_threshold: float = Field(0.75, ge=0, le=1)
     thresholds: dict[str, float] = Field(default_factory=dict)
 
+    @property
+    def needs_llm(self) -> bool:
+        """Whether a checker uses the language model set up in the app."""
+        return any(
+            c.type == "llm" and "provider" not in c.options for c in self.checkers
+        )
+
     def threshold(self, property_key: str) -> float:
         """Return the confidence threshold of a property."""
         return self.thresholds.get(property_key, self.default_threshold)

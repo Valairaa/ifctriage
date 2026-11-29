@@ -25,6 +25,8 @@ class Finding:
     status: Status
     reason: str | None = None
     checker: str = ""
+    group: str | None = None
+    """Id of the group of similar elements (set by the triage run)."""
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-serialisable dict."""
@@ -44,6 +46,11 @@ class Decision:
     decided_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
     confidence: float | None = None
     checker: str = ""
+
+    @property
+    def is_confirmation(self) -> bool:
+        """True when the person kept the current value (reviewed, no change)."""
+        return self.new_value == self.old_value
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-serialisable dict."""

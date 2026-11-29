@@ -1,24 +1,25 @@
 """Runs the checkers of a profile and applies the "AI doesn't know" rule uniformly."""
 
-from collections.abc import Callable
 from dataclasses import dataclass, replace
 
-import ifcopenshell
-
 from ifctriage.core.checkers import create_checker
-from ifctriage.core.elements import checkable_elements, element_info
+from ifctriage.core.context import TriageContext
+from ifctriage.core.elements import element_info
+from ifctriage.core.grouping import GroupInfo
 from ifctriage.core.model import ElementInfo, Finding
 from ifctriage.core.profiles import Profile
+from ifctriage.core.progress import Progress, ignore_progress, scaled
 
 _SEVERITY = {"wrong": 2, "unknown": 1, "ok": 0}
 
 
 @dataclass
 class TriageResult:
-    """Elements and their findings, one per element and property."""
+    """Elements, their findings (one per element and property) and the groups."""
 
     elements: dict[str, ElementInfo]
     findings: list[Finding]
+    groups: dict[str, GroupInfo]
 
 
 def apply_threshold(finding: Finding, threshold: float) -> Finding:
@@ -43,26 +44,25 @@ def merge_findings(findings: list[Finding]) -> list[Finding]:
 
 
 def run_triage(
-    model: ifcopenshell.file,
+    context: TriageContext,
     profile: Profile,
-    progress: Callable[[float], None] | None = None,
+    progress: Progress = ignore_progress,
 ) -> TriageResult:
-    """Run every checker of `profile` on the model."""
-    elements = checkable_elements(model, profile.classes)
+    """Run every checker of `profile` on the context."""
     collected: list[Finding] = []
     count = len(profile.checkers)
     for index, spec in enumerate(profile.checkers):
         checker = create_checker(spec.type, spec.name or spec.type, spec.options)
-
-        def report(share: float, index: int = index) -> None:
-            if progress:
-                progress((index + share) / count)
-
-        for finding in checker.check(model, elements, report):
+        report = scaled(progress, index / count, (index + 1) / count)
+        for finding in checker.check(context, report):
             collected.append(
                 apply_threshold(finding, profile.threshold(finding.property))
             )
+    findings = [
+        replace(f, group=context.groups.get(f.guid)) for f in merge_findings(collected)
+    ]
     return TriageResult(
-        elements={el.GlobalId: element_info(el) for el in elements},
-        findings=merge_findings(collected),
+        elements={el.GlobalId: element_info(el) for el in context.elements},
+        findings=findings,
+        groups=context.group_info,
     )

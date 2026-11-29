@@ -1,14 +1,23 @@
-"""A small IFC4 example model with deliberate gaps, for trying the tool and for tests.
+"""A small example model with deliberate gaps, for trying the tool and for tests.
 
 Two storeys, each with four walls, two columns and a slab, plus a roof slab. Some
 walls have ``IsExternal`` and ``LoadBearing``, others miss them; columns miss
 ``LoadBearing``; slabs have no ``PredefinedType``.
+
+For checking properties a person picks, there is also a project pset
+``Projekt_Bauteil`` with the text property ``Fassadentyp`` (missing on one wall
+per storey) and a classification ``Beispiel-Klassifikation`` (one column
+unclassified).
+
+It can be written in IFC2X3, IFC4 or IFC4X3. In IFC2X3 the walls are
+``IfcWallStandardCase`` and have no ``PredefinedType``, as in real IFC2X3 exports.
 """
 
 from pathlib import Path
 
 import ifcopenshell
 import ifcopenshell.api.aggregate
+import ifcopenshell.api.classification
 import ifcopenshell.api.context
 import ifcopenshell.api.geometry
 import ifcopenshell.api.project
@@ -18,7 +27,10 @@ import ifcopenshell.api.spatial
 import ifcopenshell.api.unit
 import numpy as np
 
+from ifctriage.core.corrections import ensure_owner
+
 LENGTH, WIDTH, HEIGHT = 10.0, 6.0, 3.0
+SCHEMAS = ("IFC2X3", "IFC4", "IFC4X3")
 
 
 def _matrix(x: float, y: float, z: float, angle_deg: float = 0.0) -> np.ndarray:
@@ -29,9 +41,13 @@ def _matrix(x: float, y: float, z: float, angle_deg: float = 0.0) -> np.ndarray:
     return matrix
 
 
-def build_example_model() -> ifcopenshell.file:
-    """Return the example model."""
-    model = ifcopenshell.api.project.create_file(version="IFC4")
+def build_example_model(schema: str = "IFC4") -> ifcopenshell.file:
+    """Return the example model in `schema` (one of `SCHEMAS`)."""
+    if schema not in SCHEMAS:
+        raise ValueError(f"Unknown schema {schema!r}; choose one of {SCHEMAS}.")
+    model = ifcopenshell.api.project.create_file(version=schema)
+    ensure_owner(model)  # IFC2X3 needs an owner history on every entity
+    legacy = schema == "IFC2X3"
     project = ifcopenshell.api.root.create_entity(
         model, ifc_class="IfcProject", name="IfcTriage Beispiel"
     )
@@ -66,6 +82,35 @@ def build_example_model() -> ifcopenshell.file:
             model, products=[element], relating_structure=storey
         )
 
+    system = ifcopenshell.api.classification.add_classification(
+        model, classification="Beispiel-Klassifikation"
+    )
+    if legacy:
+        # IFC2X3 requires Source and Edition, and cannot associate a system
+        # (only its references) with the project, as add_classification does.
+        system.Source, system.Edition = "IfcTriage", "1"
+        for rel in model.get_inverse(system):
+            if rel.is_a("IfcRelAssociatesClassification"):
+                model.remove(rel)
+    references: dict[str, object] = {}
+
+    def classify(element, code, title):
+        reference = references.get(code)
+        if reference is None:
+            reference = references[code] = (
+                ifcopenshell.api.classification.add_reference(
+                    model,
+                    products=[element],
+                    identification=code,
+                    name=title,
+                    classification=system,
+                )
+            )
+        else:
+            ifcopenshell.api.classification.add_reference(
+                model, products=[element], reference=reference, classification=system
+            )
+
     def pset(element, name, properties):
         p = ifcopenshell.api.pset.add_pset(model, product=element, name=name)
         ifcopenshell.api.pset.edit_pset(model, pset=p, properties=properties)
@@ -88,9 +133,9 @@ def build_example_model() -> ifcopenshell.file:
         for index, (x, y, angle, length) in enumerate(walls):
             wall = ifcopenshell.api.root.create_entity(
                 model,
-                ifc_class="IfcWall",
+                ifc_class="IfcWallStandardCase" if legacy else "IfcWall",
                 name=f"Aussenwand {level}.{index + 1}",
-                predefined_type="SOLIDWALL",
+                predefined_type=None if legacy else "SOLIDWALL",
             )
             rep = ifcopenshell.api.geometry.add_wall_representation(
                 model, context=body, length=length, height=HEIGHT, thickness=0.3
@@ -98,6 +143,9 @@ def build_example_model() -> ifcopenshell.file:
             place(wall, rep, _matrix(x, y, z, angle), storey)
             if index < 2:  # the other two miss their common pset
                 pset(wall, "Pset_WallCommon", {"IsExternal": True, "LoadBearing": True})
+            if index < 3:  # the fourth misses its facade type
+                pset(wall, "Projekt_Bauteil", {"Fassadentyp": "Hinterlüftete Fassade"})
+            classify(wall, "W1", "Aussenwand")
         for index, (x, y) in enumerate([(3.5, 2.85), (6.5, 2.85)]):
             column = ifcopenshell.api.root.create_entity(
                 model, ifc_class="IfcColumn", name=f"Stütze {level}.{index + 1}"
@@ -107,6 +155,8 @@ def build_example_model() -> ifcopenshell.file:
             )
             place(column, rep, _matrix(x, y, z), storey)
             pset(column, "Pset_ColumnCommon", {"IsExternal": False})
+            if (level, index) != (1, 1):  # the last column is unclassified
+                classify(column, "S1", "Stütze")
         slab = ifcopenshell.api.root.create_entity(
             model, ifc_class="IfcSlab", name=f"Decke {level}"
         )
@@ -117,6 +167,7 @@ def build_example_model() -> ifcopenshell.file:
             polyline=[(0, 0), (LENGTH, 0), (LENGTH, WIDTH), (0, WIDTH)],
         )
         place(slab, rep, _matrix(0, 0, z - 0.25), storey)
+        classify(slab, "D1", "Decke")
         pset(slab, "Pset_SlabCommon", {"IsExternal": level == 0, "LoadBearing": True})
 
     roof = ifcopenshell.api.root.create_entity(
@@ -138,7 +189,7 @@ def build_example_model() -> ifcopenshell.file:
     return model
 
 
-def write_example_model(path: Path) -> Path:
-    """Write the example model to `path`."""
-    build_example_model().write(str(path))
+def write_example_model(path: Path, schema: str = "IFC4") -> Path:
+    """Write the example model in `schema` to `path`."""
+    build_example_model(schema).write(str(path))
     return path

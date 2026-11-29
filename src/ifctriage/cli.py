@@ -11,8 +11,16 @@ import uvicorn
 
 def _serve(args: argparse.Namespace) -> None:
     from ifctriage.server.app import create_app
+    from ifctriage.server.llm_settings import LlmSettings
 
-    app = create_app(profiles_dir=args.profiles, work_dir=args.work_dir)
+    llm = LlmSettings()
+    if args.llm_provider or args.llm_model or args.llm_base_url:
+        # Keys only come from environment variables here, never from the shell
+        # history.
+        llm.update(
+            args.llm_provider or "local", args.llm_model or "", args.llm_base_url, None
+        )
+    app = create_app(profiles_dir=args.profiles, work_dir=args.work_dir, llm=llm)
     url = f"http://{args.host}:{args.port}"
     if args.open:
         threading.Timer(1.0, webbrowser.open, args=(url,)).start()
@@ -23,8 +31,8 @@ def _serve(args: argparse.Namespace) -> None:
 def _example(args: argparse.Namespace) -> None:
     from ifctriage.example import write_example_model
 
-    path = write_example_model(args.path)
-    print(f"Beispielmodell geschrieben: {path}")
+    path = write_example_model(args.path, args.schema)
+    print(f"Beispielmodell ({args.schema}) geschrieben: {path}")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -42,10 +50,22 @@ def main(argv: list[str] | None = None) -> None:
     serve.add_argument("--profiles", type=Path, help="Extra directory of YAML profiles")
     serve.add_argument("--work-dir", type=Path, help="Directory for session files")
     serve.add_argument("--open", action="store_true", help="Open the browser")
+    serve.add_argument(
+        "--llm-provider",
+        choices=["local", "openai", "google", "anthropic"],
+        help="Preset the language model provider (keys from environment variables)",
+    )
+    serve.add_argument("--llm-model", help="Preset the language model")
+    serve.add_argument(
+        "--llm-base-url", help="Endpoint, e.g. http://localhost:1234/v1 (LM Studio)"
+    )
     serve.set_defaults(handler=_serve)
 
     example = commands.add_parser("example", help="Write the example IFC model")
     example.add_argument("path", type=Path, nargs="?", default=Path("beispiel.ifc"))
+    example.add_argument(
+        "--schema", choices=["IFC2X3", "IFC4", "IFC4X3"], default="IFC4"
+    )
     example.set_defaults(handler=_example)
 
     args = parser.parse_args(argv)

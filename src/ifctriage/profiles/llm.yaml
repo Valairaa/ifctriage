@@ -1,0 +1,15 @@
+# Language model checks groups of similar elements. The connection (local server
+# or API key for OpenAI, Google, Anthropic) is set up in the app under
+# «Sprachmodell». For headless use, a checker may set its own connection:
+#   options: {provider: local, model: qwen3:8b, base_url: http://localhost:11434/v1}
+#   options: {provider: anthropic, model: <model id>, api_key_env: ANTHROPIC_API_KEY}
+label: "Sprachmodell: Plausibilität"
+description: >
+  Ein Sprachmodell beurteilt Gruppen ähnlicher Elemente anhand von Klasse, Typ,
+  Material, Massen, Lage und Eigenschaften. Lokal oder per API-Key.
+checkers:
+  - type: llm
+    name: sprachmodell
+    options:
+      max_members: 20
+default_threshold: 0.7

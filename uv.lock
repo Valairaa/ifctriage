@@ -431,6 +431,7 @@ source = { editable = "." }
 dependencies = [
     { name = "bcf-client" },
     { name = "fastapi" },
+    { name = "httpx" },
     { name = "ifcopenshell" },
     { name = "numpy" },
     { name = "pydantic" },
@@ -441,9 +442,6 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
-llm = [
-    { name = "httpx" },
-]
 ml = [
     { name = "pandas" },
     { name = "scikit-learn" },
@@ -461,7 +459,7 @@ dev = [
 requires-dist = [
     { name = "bcf-client", specifier = ">=0.8" },
     { name = "fastapi", specifier = ">=0.115" },
-    { name = "httpx", marker = "extra == 'llm'", specifier = ">=0.27" },
+    { name = "httpx", specifier = ">=0.27" },
     { name = "ifcopenshell", specifier = ">=0.8.3" },
     { name = "numpy", specifier = ">=2.1" },
     { name = "pandas", marker = "extra == 'ml'", specifier = ">=2.2" },
@@ -473,7 +471,7 @@ requires-dist = [
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.32" },
     { name = "xgboost", marker = "extra == 'ml'", specifier = ">=2.1" },
 ]
-provides-extras = ["ml", "llm"]
+provides-extras = ["ml"]
 
 [package.metadata.requires-dev]
 dev = [

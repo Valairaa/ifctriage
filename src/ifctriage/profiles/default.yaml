@@ -1,7 +1,8 @@
 # Rule-based check without a trained model. Runs everywhere.
-label: "Regeln: Pflichtwerte (IsExternal, LoadBearing, PredefinedType)"
+label: "Regeln: fehlende Werte und Abweichungen"
 description: >
-  Markiert fehlende Werte und schlägt naheliegende vor. Braucht kein ML-Modell.
+  Markiert fehlende Werte und Abweichungen von ähnlichen Elementen und schlägt
+  naheliegende Werte vor. Braucht kein ML-Modell.
 checkers:
   - type: rules
     name: pset-rules

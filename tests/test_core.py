@@ -5,8 +5,8 @@ import pytest
 
 from ifctriage.core.bcf_export import write_bcf
 from ifctriage.core.changelog import write_changelog
+from ifctriage.core.context import build_context
 from ifctriage.core.corrections import apply_decisions, write_corrected_ifc
-from ifctriage.core.elements import checkable_elements
 from ifctriage.core.geometry import export_glb
 from ifctriage.core.model import Decision, Finding
 from ifctriage.core.profiles import load_profiles
@@ -43,7 +43,7 @@ def test_predefined_type_options_come_from_schema(
 
 
 def test_rules_profile_flags_missing_values(example_model: ifcopenshell.file) -> None:
-    result = run_triage(example_model, load_profiles()["default"])
+    result = run_triage(build_context(example_model), load_profiles()["default"])
     by_key = {
         (result.elements[f.guid].ifc_class, f.property): f for f in result.findings
     }
@@ -51,6 +51,8 @@ def test_rules_profile_flags_missing_values(example_model: ifcopenshell.file) ->
     assert (column.status, column.suggested_value) == ("wrong", True)
     # slab -> FLOOR has confidence 0.6, below the threshold of 0.7
     assert by_key[("IfcSlab", "PredefinedType")].status == "unknown"
+    # every finding knows its group of similar elements
+    assert all(f.group in result.groups for f in result.findings)
 
 
 def test_corrected_copy_keeps_guids_and_original(
@@ -81,12 +83,22 @@ def test_invalid_value_is_rejected(example_model: ifcopenshell.file) -> None:
         apply_decisions(example_model, [decision])
 
 
-def test_exports(example_model: ifcopenshell.file, tmp_path: Path) -> None:
-    elements = checkable_elements(example_model)
-    scene = export_glb(example_model, elements, tmp_path / "m.glb")
-    assert scene.meshed == len(elements) and scene.path.read_bytes()[:4] == b"glTF"
+def test_confirmation_writes_nothing(example_model: ifcopenshell.file) -> None:
+    wall = example_model.by_type("IfcWall")[0]
+    keep = Decision(wall.GlobalId, "PredefinedType", "SOLIDWALL", "SOLIDWALL", False)
+    assert keep.is_confirmation
+    before = len(list(example_model))
+    apply_decisions(example_model, [keep])
+    assert len(list(example_model)) == before
 
-    result = run_triage(example_model, load_profiles()["default"])
+
+def test_exports(example_model: ifcopenshell.file, tmp_path: Path) -> None:
+    context = build_context(example_model)
+    scene = export_glb(context.meshes, tmp_path / "m.glb")
+    assert scene.meshed == len(context.elements)
+    assert scene.path.read_bytes()[:4] == b"glTF"
+
+    result = run_triage(context, load_profiles()["default"])
     column = example_model.by_type("IfcColumn")[0]
     decisions = [Decision(column.GlobalId, "LoadBearing", None, True, True, 0.9)]
     open_findings = [f for f in result.findings if f.status != "ok"]
