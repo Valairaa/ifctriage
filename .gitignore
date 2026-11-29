@@ -1,0 +1,30 @@
+# Python
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+
+# Frontend
+frontend/node_modules/
+# Built by `npm run build`; shipped in the wheel, not in git.
+src/ifctriage/server/static/
+
+# Models, reports and trained weights stay out of the repo.
+*.ifc
+*.ifczip
+*.bcf
+*.bcfzip
+*.pkl
+*.joblib
+*.onnx
+
+# Secrets and local settings
+.env
+.env.*
+!.env.example
+.DS_Store
+.vscode/
+.claude/settings.local.json
