@@ -1,7 +1,12 @@
 import { useEffect, useRef } from "react";
 
 import { t } from "@/i18n/messages";
-import { type ElementInfo, type Finding, findingKey } from "@/lib/api";
+import {
+  type ElementInfo,
+  type Finding,
+  type GroupInfo,
+  findingKey,
+} from "@/lib/api";
 import { formatConfidence, formatValue } from "@/lib/format";
 
 export type Filter = keyof typeof t.list.filters;
@@ -35,27 +40,59 @@ function groupRank(items: Finding[]): number {
 }
 
 /**
+ * Open findings of the same group of similar elements, for the same property
+ * and with the same suggestion: what one bulk decision can cover.
+ */
+export function similarOpen(finding: Finding, findings: Finding[]): Finding[] {
+  if (!finding.group) return [];
+  return findings.filter(
+    (f) =>
+      f.group === finding.group &&
+      f.property === finding.property &&
+      f.decision === null &&
+      f.suggestedValue === finding.suggestedValue &&
+      f.currentValue === finding.currentValue &&
+      f.guid !== finding.guid,
+  );
+}
+
+function labelOf(
+  finding: Finding,
+  element: ElementInfo,
+  groupBy: GroupBy,
+  similar: Record<string, GroupInfo>,
+): string {
+  switch (groupBy) {
+    case "property":
+      return `${finding.propertyLabel} ${t.summary[finding.status === "ok" ? "ok" : finding.status]}`;
+    case "similar": {
+      const group = finding.group ? similar[finding.group] : undefined;
+      return `${group?.label ?? element.ifcClass} — ${finding.propertyLabel}`;
+    }
+    case "ifcClass":
+      return element.ifcClass;
+    case "storey":
+      return element.storey ?? t.list.noStorey;
+    case "none":
+      return "";
+  }
+}
+
+/**
  * Filter, group and sort. Groups with sure errors come first, then by size;
  * items by confidence, so the surest errors are on top.
  */
 export function buildGroups(
   findings: Finding[],
   elements: Record<string, ElementInfo>,
+  similar: Record<string, GroupInfo>,
   filter: Filter,
   groupBy: GroupBy,
 ): Group[] {
   const groups = new Map<string, Finding[]>();
   for (const finding of findings) {
     if (!matchesFilter(finding, filter)) continue;
-    const element = elements[finding.guid];
-    const label =
-      groupBy === "property"
-        ? `${finding.property} ${t.summary[finding.status === "ok" ? "ok" : finding.status]}`
-        : groupBy === "ifcClass"
-          ? element.ifcClass
-          : groupBy === "storey"
-            ? (element.storey ?? t.list.noStorey)
-            : "";
+    const label = labelOf(finding, elements[finding.guid], groupBy, similar);
     groups.set(label, [...(groups.get(label) ?? []), finding]);
   }
   return [...groups.entries()]
@@ -73,6 +110,7 @@ export function buildGroups(
 interface Props {
   groups: Group[];
   elements: Record<string, ElementInfo>;
+  emptyText: string;
   selectedKey: string | null;
   filter: Filter;
   groupBy: GroupBy;
@@ -84,6 +122,7 @@ interface Props {
 export function ElementList({
   groups,
   elements,
+  emptyText,
   selectedKey,
   filter,
   groupBy,
@@ -128,7 +167,7 @@ export function ElementList({
         </label>
       </div>
       <div className="list-scroll">
-        {groups.length === 0 && <p className="muted pad">{t.list.empty}</p>}
+        {groups.length === 0 && <p className="muted pad">{emptyText}</p>}
         {groups.map((group) => (
           <section key={group.label}>
             {group.label && (
@@ -152,12 +191,13 @@ export function ElementList({
                     <small>{element.ifcClass}</small>
                   </span>
                   <span className="row-change">
-                    {finding.property}: {formatValue(finding.currentValue)} →{" "}
+                    {finding.propertyLabel}:{" "}
+                    {formatValue(finding.currentValue, finding.options.labels)} →{" "}
                     {finding.decision
-                      ? formatValue(finding.decision.newValue)
+                      ? formatValue(finding.decision.newValue, finding.options.labels)
                       : finding.suggestedValue !== null
-                        ? `${formatValue(finding.suggestedValue)} (${formatConfidence(finding.confidence)})`
-                        : "?"}
+                        ? `${formatValue(finding.suggestedValue, finding.options.labels)} (${formatConfidence(finding.confidence)})`
+                        : "—"}
                   </span>
                 </button>
               );

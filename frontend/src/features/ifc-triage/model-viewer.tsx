@@ -18,6 +18,8 @@ const COLORS: Record<ElementState | "neutral", number> = {
 interface Props {
   sceneUrl: string;
   selectedGuid: string | null;
+  /** Elements a bulk decision would change along with the selected one. */
+  highlighted: Set<string>;
   states: Map<string, ElementState>;
   mode: ViewMode;
   onPick: (guid: string) => void;
@@ -35,6 +37,7 @@ interface Viewer {
 export function ModelViewer({
   sceneUrl,
   selectedGuid,
+  highlighted,
   states,
   mode,
   onPick,
@@ -44,6 +47,7 @@ export function ModelViewer({
   const onPickRef = useRef(onPick);
   const statesRef = useRef(states);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     onPickRef.current = onPick;
@@ -124,7 +128,10 @@ export function ModelViewer({
     renderer.domElement.addEventListener("pointerup", onUp);
 
     setLoading(true);
-    new GLTFLoader().load(sceneUrl, (gltf) => {
+    setFailed(false);
+    new GLTFLoader().load(
+      sceneUrl,
+      (gltf) => {
       viewer.root = gltf.scene;
       gltf.scene.traverse((object) => {
         if (object instanceof THREE.Mesh) {
@@ -140,7 +147,13 @@ export function ModelViewer({
       scene.add(gltf.scene);
       fitCamera(viewer, new THREE.Box3().setFromObject(gltf.scene));
       setLoading(false);
-    });
+      },
+      undefined,
+      () => {
+        setLoading(false);
+        setFailed(true);
+      },
+    );
 
     return () => {
       cancelAnimationFrame(frame);
@@ -156,7 +169,8 @@ export function ModelViewer({
     };
   }, [sceneUrl]);
 
-  // Colour, isolate or ghost the elements whenever the selection changes.
+  // Colour, isolate or ghost the elements. Similar elements (what a bulk
+  // decision would change) stand out from the rest.
   useEffect(() => {
     const viewer = viewerRef.current;
     if (!viewer || loading) return;
@@ -166,15 +180,24 @@ export function ModelViewer({
       if (guid === selectedGuid) {
         style(material, COLORS[state ?? "wrong"], 1);
         mesh.visible = true;
-        mesh.renderOrder = 1;
+        mesh.renderOrder = 2;
         return;
       }
-      mesh.renderOrder = 0;
+      const similar = highlighted.has(guid);
+      mesh.renderOrder = similar ? 1 : 0;
       // "context" falls back to "all" until neighbours are computed.
       mesh.visible = mode !== "element" || selectedGuid === null;
-      if (state) style(material, COLORS[state], selectedGuid ? 0.22 : 0.9);
+      if (similar) style(material, COLORS[state ?? "wrong"], 0.65);
+      else if (state) style(material, COLORS[state], selectedGuid ? 0.2 : 0.9);
       else style(material, COLORS.neutral, selectedGuid ? 0.08 : 1);
     });
+  }, [selectedGuid, highlighted, states, mode, loading]);
+
+  // Move the camera only when the selection or the mode changes, not after
+  // every decision, so a view the person has orbited to stays put.
+  useEffect(() => {
+    const viewer = viewerRef.current;
+    if (!viewer || loading) return;
     const selected = selectedGuid ? viewer.meshes.get(selectedGuid) : undefined;
     if (selected) {
       // Element mode zooms in; the other modes keep the whole model in view.
@@ -188,11 +211,14 @@ export function ModelViewer({
         mode === "element" ? MIN_DISTANCE : Math.max(MIN_DISTANCE, modelSize);
       fitCamera(viewer, new THREE.Box3().setFromObject(selected), minDistance);
     }
-  }, [selectedGuid, states, mode, loading]);
+  }, [selectedGuid, mode, loading]);
 
   return (
     <div className="viewer" ref={containerRef}>
       {loading && <div className="viewer-overlay">{t.viewer.loading}</div>}
+      {failed && (
+        <div className="viewer-overlay error">{t.viewer.failed}</div>
+      )}
     </div>
   );
 }

@@ -1,45 +1,39 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { t } from "@/i18n/messages";
-import { type Profile, type Session, api } from "@/lib/api";
+import { type Session, api } from "@/lib/api";
 
 interface Props {
-  onStarted: (session: Session) => void;
+  onUploaded: (session: Session) => void;
 }
 
-/** Step 1: choose an IFC file and a check profile, upload, start the check. */
-export function UploadStep({ onStarted }: Props) {
-  const [profiles, setProfiles] = useState<Profile[]>([]);
-  const [profileId, setProfileId] = useState<string>("");
+/** Step 1: choose an IFC file and upload it. What to check comes next. */
+export function UploadStep({ onUploaded }: Props) {
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
 
-  useEffect(() => {
-    api
-      .profiles()
-      .then((list) => {
-        setProfiles(list);
-        setProfileId(list[0]?.id ?? "");
-      })
-      .catch((e: Error) => setError(e.message));
-  }, []);
+  const chooseFile = (chosen: File | null) => {
+    setError(null);
+    if (chosen && !chosen.name.toLowerCase().endsWith(".ifc")) {
+      setError(t.upload.notIfc);
+      return;
+    }
+    setFile(chosen);
+  };
 
-  const start = async () => {
-    if (!file || !profileId) return;
+  const upload = async () => {
+    if (!file) return;
     setBusy(true);
     setError(null);
     try {
-      const session = await api.upload(file);
-      onStarted(await api.startCheck(session.id, profileId));
+      onUploaded(await api.upload(file));
     } catch (e) {
       setError((e as Error).message);
       setBusy(false);
     }
   };
-
-  const profile = profiles.find((p) => p.id === profileId);
 
   return (
     <div className="card">
@@ -54,37 +48,28 @@ export function UploadStep({ onStarted }: Props) {
         onDrop={(e) => {
           e.preventDefault();
           setDragging(false);
-          setFile(e.dataTransfer.files[0] ?? null);
+          chooseFile(e.dataTransfer.files[0] ?? null);
         }}
       >
         <input
           type="file"
           accept=".ifc"
           hidden
-          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+          onChange={(e) => chooseFile(e.target.files?.[0] ?? null)}
         />
-        {file ? <strong>{file.name}</strong> : t.upload.drop}
+        {file ? (
+          <strong>
+            {file.name}{" "}
+            <span className="muted">
+              ({(file.size / 1e6).toFixed(1)} MB)
+            </span>
+          </strong>
+        ) : (
+          t.upload.drop
+        )}
       </label>
-      <label className="field">
-        {t.upload.profile}
-        <select
-          value={profileId}
-          onChange={(e) => setProfileId(e.target.value)}
-        >
-          {profiles.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      {profile?.description && <p className="muted">{profile.description}</p>}
-      <button
-        className="primary"
-        disabled={!file || !profileId || busy}
-        onClick={start}
-      >
-        {busy ? t.upload.uploading : t.upload.start}
+      <button className="primary" disabled={!file || busy} onClick={upload}>
+        {busy ? t.upload.uploading : t.upload.next}
       </button>
       {error && <p className="error">{error}</p>}
       <p className="muted small">{t.upload.localOnly}</p>

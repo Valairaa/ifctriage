@@ -376,3 +376,335 @@ progress {
   font-size: 0.75rem;
   margin-top: auto;
 }
+
+/* Header */
+
+.header-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.dot {
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: #c9c9c4;
+  vertical-align: middle;
+}
+
+.dot.on {
+  background: var(--done);
+}
+
+/* Buttons and small things */
+
+button.primary-outline {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+button.link {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--accent);
+  text-decoration: underline;
+  font-size: inherit;
+}
+
+button.pill {
+  border: none;
+  cursor: pointer;
+}
+
+kbd {
+  font-family: ui-monospace, monospace;
+  font-size: 0.7rem;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  padding: 0 0.25rem;
+  opacity: 0.7;
+  margin-left: 0.3rem;
+}
+
+input {
+  font: inherit;
+  font-size: 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.35rem 0.5rem;
+}
+
+.warning {
+  background: #fff6e0;
+  border-left: 3px solid var(--unknown);
+  padding: 0.4rem 0.6rem;
+  margin: 0;
+}
+
+.ok {
+  color: var(--done);
+}
+
+.llm-status {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.7rem;
+  border-radius: 6px;
+  background: #f0f5fc;
+  font-size: 0.9rem;
+}
+
+.llm-status.missing {
+  background: #fff6e0;
+}
+
+progress.mini {
+  width: 6rem;
+  height: 0.5rem;
+}
+
+.viewer-overlay.error {
+  color: var(--wrong);
+}
+
+/* Modal */
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgb(0 0 0 / 0.3);
+  display: grid;
+  place-items: center;
+  z-index: 10;
+}
+
+.modal {
+  background: var(--panel);
+  border-radius: 10px;
+  padding: 1.4rem;
+  width: min(34rem, 94vw);
+  max-height: 92vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  box-shadow: 0 10px 40px rgb(0 0 0 / 0.2);
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.providers {
+  border: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+}
+
+.providers legend {
+  font-size: 0.9rem;
+  margin-bottom: 0.3rem;
+}
+
+.provider {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.45rem 0.6rem;
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+
+.provider.active {
+  border-color: var(--accent);
+  background: #f0f5fc;
+}
+
+.badge {
+  margin-left: auto;
+  font-size: 0.7rem;
+  background: #e1f2e6;
+  color: #1d6b37;
+  border-radius: 999px;
+  padding: 0 0.45rem;
+}
+
+/* Correction panel */
+
+.values {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.2rem 0.8rem;
+  margin: 0;
+}
+
+.values dt {
+  color: var(--muted);
+}
+
+.values dd {
+  margin: 0;
+}
+
+.confidence {
+  font-weight: normal;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.similar {
+  background: #f0f5fc;
+  border-radius: 6px;
+  padding: 0.4rem 0.6rem;
+  margin: 0;
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.check {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.action-row {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.action-row > button {
+  flex: 1;
+  min-width: 0;
+}
+
+.action-row > button:only-child {
+  flex: 1 1 100%;
+}
+
+/* Setup: what to check */
+
+.card.wide {
+  width: min(52rem, 94vw);
+}
+
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+.picker section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.picker h3 {
+  font-size: 0.95rem;
+  margin: 0;
+}
+
+.picker-selected {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.75rem;
+}
+
+.chips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+  padding: 0.2rem 0.25rem 0.2rem 0.5rem;
+  font-size: 0.85rem;
+}
+
+.chip-pset {
+  border-left-color: var(--unknown);
+}
+
+.chip-classification {
+  border-left-color: var(--done);
+}
+
+.chip button {
+  border: none;
+  background: none;
+  padding: 0 0.35rem;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.chip button:hover {
+  color: var(--wrong);
+}
+
+.standard-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.picker-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+
+.picker-row .field {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.picker-row select,
+.picker-row input {
+  width: 100%;
+}
+
+.custom summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-size: 0.85rem;
+}
+
+.custom[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.choices input {
+  flex: 1 1 10rem;
+  min-width: 0;
+}

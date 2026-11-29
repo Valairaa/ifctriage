@@ -1,27 +1,62 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { t } from "@/i18n/messages";
-import { type Session, api } from "@/lib/api";
+import { type LlmSettings, type Session, api } from "@/lib/api";
 
 import { CheckStep } from "./check-step";
+import { LlmSettingsDialog } from "./llm-settings";
 import { ReviewWorkspace } from "./review-workspace";
+import { SetupStep } from "./setup-step";
 import { UploadStep } from "./upload-step";
 
+const SESSION_KEY = "ifctriage.session";
+
 /**
- * The whole tool: load -> check -> review/correct/export.
+ * The whole tool: load -> choose what to check -> check -> review/correct/export.
  *
  * Self-contained like a bimvibe `features/<slug>/workspace.tsx`: it only needs
  * the API client and the messages.
  */
 export function TriageWorkspace() {
   const [session, setSession] = useState<Session | null>(null);
+  const [restoring, setRestoring] = useState(true);
+  const [llm, setLlm] = useState<LlmSettings | null>(null);
+  const [llmOpen, setLlmOpen] = useState(false);
+  const [decided, setDecided] = useState(0);
+
+  // A reload keeps the review: the session lives on the server until it stops.
+  useEffect(() => {
+    const id = sessionStorage.getItem(SESSION_KEY);
+    const forget = () => sessionStorage.removeItem(SESSION_KEY);
+    const restore = id
+      ? api.session(id).then(setSession, forget)
+      : Promise.resolve();
+    void restore.finally(() => setRestoring(false));
+    api.llm().then(setLlm, () => undefined);
+  }, []);
+
+  useEffect(() => {
+    if (session) sessionStorage.setItem(SESSION_KEY, session.id);
+  }, [session]);
 
   const reset = useCallback(() => {
+    if (decided > 0 && !window.confirm(t.confirmNewModel(decided))) return;
     setSession((current) => {
       if (current) void api.deleteSession(current.id).catch(() => undefined);
       return null;
     });
-  }, []);
+    sessionStorage.removeItem(SESSION_KEY);
+    setDecided(0);
+  }, [decided]);
+
+  // Back to "what to check" for the same model; a new check replaces the review.
+  const changeCheck = useCallback(() => {
+    if (decided > 0 && !window.confirm(t.confirmChangeCheck(decided))) return;
+    setSession((current) => current && { ...current, state: "uploaded" });
+    setDecided(0);
+  }, [decided]);
+
+  const provider = llm?.providers.find((p) => p.id === llm.provider);
 
   return (
     <>
@@ -32,13 +67,45 @@ export function TriageWorkspace() {
             {session ? session.filename : t.tagline}
           </span>
         </div>
-        {session && <button onClick={reset}>{t.newModel}</button>}
+        <div className="header-actions">
+          <button
+            onClick={() => setLlmOpen(true)}
+            title={
+              llm?.ready && provider
+                ? t.llm.status(provider.label, llm.model)
+                : t.llm.notReady
+            }
+          >
+            <span className={`dot${llm?.ready ? " on" : ""}`} /> {t.llm.button}
+          </button>
+          {session && session.state !== "uploaded" && session.state !== "checking" && (
+            <button onClick={changeCheck}>{t.changeCheck}</button>
+          )}
+          {session && <button onClick={reset}>{t.newModel}</button>}
+        </div>
       </header>
-      {!session && <UploadStep onStarted={setSession} />}
-      {session && session.state !== "done" && (
-        <CheckStep session={session} onUpdate={setSession} onBack={reset} />
+      {!restoring && !session && <UploadStep onUploaded={setSession} />}
+      {session?.state === "uploaded" && (
+        <SetupStep
+          session={session}
+          llm={llm}
+          onOpenLlm={() => setLlmOpen(true)}
+          onStarted={setSession}
+        />
       )}
-      {session?.state === "done" && <ReviewWorkspace session={session} />}
+      {session && session.state !== "uploaded" && session.state !== "done" && (
+        <CheckStep
+          session={session}
+          onUpdate={setSession}
+          onBack={changeCheck}
+        />
+      )}
+      {session?.state === "done" && (
+        <ReviewWorkspace session={session} onDecidedChange={setDecided} />
+      )}
+      {llmOpen && (
+        <LlmSettingsDialog onClose={() => setLlmOpen(false)} onSaved={setLlm} />
+      )}
     </>
   );
 }
