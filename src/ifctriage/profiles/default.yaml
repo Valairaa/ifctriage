@@ -1,0 +1,11 @@
+# Rule-based check without a trained model. Runs everywhere.
+label: "Regeln: fehlende Werte und Abweichungen"
+description: >
+  Markiert fehlende Werte und Abweichungen von ähnlichen Elementen und schlägt
+  naheliegende Werte vor. Braucht kein ML-Modell.
+checkers:
+  - type: rules
+    name: pset-rules
+default_threshold: 0.75
+thresholds:
+  PredefinedType: 0.7
