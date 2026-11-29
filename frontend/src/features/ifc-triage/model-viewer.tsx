@@ -1,0 +1,206 @@
+import { useEffect, useRef, useState } from "react";
+import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+
+import { t } from "@/i18n/messages";
+
+export type ViewMode = "element" | "context" | "all";
+export type ElementState = "wrong" | "unknown" | "done";
+
+const COLORS: Record<ElementState | "neutral", number> = {
+  wrong: 0xd64545,
+  unknown: 0xf0a030,
+  done: 0x3aa35b,
+  neutral: 0xc8c8c4,
+};
+
+interface Props {
+  sceneUrl: string;
+  selectedGuid: string | null;
+  states: Map<string, ElementState>;
+  mode: ViewMode;
+  onPick: (guid: string) => void;
+}
+
+interface Viewer {
+  renderer: THREE.WebGLRenderer;
+  camera: THREE.PerspectiveCamera;
+  controls: OrbitControls;
+  meshes: Map<string, THREE.Mesh>;
+  root: THREE.Object3D | null;
+}
+
+/** three.js viewer: one mesh per element, named by its IFC GlobalId. */
+export function ModelViewer({
+  sceneUrl,
+  selectedGuid,
+  states,
+  mode,
+  onPick,
+}: Props) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const viewerRef = useRef<Viewer | null>(null);
+  const onPickRef = useRef(onPick);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    onPickRef.current = onPick;
+  }, [onPick]);
+
+  // Set up renderer, scene and controls once per scene URL.
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(window.devicePixelRatio);
+    renderer.setClearColor(0xf4f4f2);
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x888888, 2.2));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.2);
+    sun.position.set(30, 50, 20);
+    scene.add(sun);
+
+    const camera = new THREE.PerspectiveCamera(45, 1, 0.05, 5000);
+    camera.position.set(20, 15, 20);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+
+    const viewer: Viewer = {
+      renderer,
+      camera,
+      controls,
+      meshes: new Map(),
+      root: null,
+    };
+    viewerRef.current = viewer;
+
+    const resize = () => {
+      const { clientWidth: w, clientHeight: h } = container;
+      renderer.setSize(w, h);
+      camera.aspect = w / Math.max(h, 1);
+      camera.updateProjectionMatrix();
+    };
+    const observer = new ResizeObserver(resize);
+    observer.observe(container);
+    resize();
+
+    let frame = 0;
+    const animate = () => {
+      controls.update();
+      renderer.render(scene, camera);
+      frame = requestAnimationFrame(animate);
+    };
+    animate();
+
+    // Click (not drag) picks the element under the pointer.
+    const raycaster = new THREE.Raycaster();
+    let down: { x: number; y: number } | null = null;
+    const onDown = (e: PointerEvent) => (down = { x: e.clientX, y: e.clientY });
+    const onUp = (e: PointerEvent) => {
+      if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      const pointer = new THREE.Vector2(
+        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        -((e.clientY - rect.top) / rect.height) * 2 + 1,
+      );
+      raycaster.setFromCamera(pointer, camera);
+      const visible = [...viewer.meshes.values()].filter((m) => m.visible);
+      const hit = raycaster.intersectObjects(visible, false)[0];
+      if (hit) onPickRef.current(guidOf(hit.object));
+    };
+    renderer.domElement.addEventListener("pointerdown", onDown);
+    renderer.domElement.addEventListener("pointerup", onUp);
+
+    setLoading(true);
+    new GLTFLoader().load(sceneUrl, (gltf) => {
+      viewer.root = gltf.scene;
+      gltf.scene.traverse((object) => {
+        if (object instanceof THREE.Mesh) {
+          // Own material per element, so each can be coloured on its own.
+          object.material = new THREE.MeshStandardMaterial({
+            color: COLORS.neutral,
+            roughness: 0.9,
+            side: THREE.DoubleSide,
+          });
+          viewer.meshes.set(guidOf(object), object);
+        }
+      });
+      scene.add(gltf.scene);
+      fitCamera(viewer, new THREE.Box3().setFromObject(gltf.scene));
+      setLoading(false);
+    });
+
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      controls.dispose();
+      viewer.meshes.forEach((mesh) => {
+        mesh.geometry.dispose();
+        (mesh.material as THREE.Material).dispose();
+      });
+      renderer.dispose();
+      container.removeChild(renderer.domElement);
+      viewerRef.current = null;
+    };
+  }, [sceneUrl]);
+
+  // Colour, isolate or ghost the elements whenever the selection changes.
+  useEffect(() => {
+    const viewer = viewerRef.current;
+    if (!viewer || loading) return;
+    viewer.meshes.forEach((mesh, guid) => {
+      const material = mesh.material as THREE.MeshStandardMaterial;
+      const state = states.get(guid);
+      if (guid === selectedGuid) {
+        style(material, COLORS[state ?? "wrong"], 1);
+        mesh.visible = true;
+        mesh.renderOrder = 1;
+        return;
+      }
+      mesh.renderOrder = 0;
+      // "context" falls back to "all" until neighbours are computed.
+      mesh.visible = mode !== "element" || selectedGuid === null;
+      if (state) style(material, COLORS[state], selectedGuid ? 0.35 : 0.9);
+      else style(material, COLORS.neutral, selectedGuid ? 0.12 : 1);
+    });
+    const selected = selectedGuid ? viewer.meshes.get(selectedGuid) : undefined;
+    if (selected) fitCamera(viewer, new THREE.Box3().setFromObject(selected));
+  }, [selectedGuid, states, mode, loading]);
+
+  return (
+    <div className="viewer" ref={containerRef}>
+      {loading && <div className="viewer-overlay">{t.viewer.loading}</div>}
+    </div>
+  );
+}
+
+function guidOf(object: THREE.Object3D): string {
+  return (object.userData.name as string | undefined) ?? object.name;
+}
+
+function style(
+  material: THREE.MeshStandardMaterial,
+  color: number,
+  opacity: number,
+) {
+  material.color.setHex(color);
+  material.opacity = opacity;
+  material.transparent = opacity < 1;
+  material.depthWrite = opacity >= 1;
+}
+
+function fitCamera(viewer: Viewer, box: THREE.Box3) {
+  if (box.isEmpty()) return;
+  const centre = box.getCenter(new THREE.Vector3());
+  const size = Math.max(box.getSize(new THREE.Vector3()).length(), 1);
+  const direction = viewer.camera.position
+    .clone()
+    .sub(viewer.controls.target)
+    .normalize();
+  viewer.controls.target.copy(centre);
+  viewer.camera.position.copy(centre).addScaledVector(direction, size * 1.6);
+  viewer.camera.updateProjectionMatrix();
+}
