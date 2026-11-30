@@ -258,3 +258,23 @@ def test_reasons_use_swiss_spelling() -> None:
     from ifctriage.core.checkers.llm import _reason
 
     assert _reason("Die äußere Wand") == "Die äussere Wand"
+
+
+def test_exception_without_value_is_unknown_not_wrong() -> None:
+    """A member the model leaves at null has no verdict, not a wrong value."""
+    from ifctriage.core.checkers.llm import LlmChecker, _Job, _Verdict
+    from ifctriage.core.properties import ValueOptions
+
+    job = _Job("g", ["A", "B", "C"], ["LoadBearing"], {"e1": "A", "e2": "B", "e3": "C"})
+    answer = {
+        "exceptions": [
+            {"id": "e2", "suggested_value": None},
+            {"id": "e3", "suggested_value": True},
+        ]
+    }
+    group = _Verdict("wrong", False, 0.8, "Gruppe.")
+    result = LlmChecker("llm")._exceptions(
+        answer, job, group, True, ValueOptions("boolean", [True, False])
+    )
+    assert result["B"].status == "unknown" and result["B"].suggested is None
+    assert result["C"].status == "ok"
