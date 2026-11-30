@@ -99,6 +99,38 @@ def test_failed_corrections_leave_the_open_model_unchanged(tmp_path: Path) -> No
     assert not model.history and not model.future  # nothing kept for redo
 
 
+def test_xhr_transport_drops_headers_of_the_encoded_body(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The browser decodes gzip itself; httpx must not try a second time."""
+    import sys
+
+    from ifctriage.browser import XhrTransport
+
+    class FakeXhr:
+        status = 200
+        responseText = '{"ok": true}'  # noqa: N815
+
+        @classmethod
+        def new(cls) -> "FakeXhr":
+            return cls()
+
+        def open(self, *args: object) -> None: ...
+        def setRequestHeader(self, *args: object) -> None: ...  # noqa: N802
+        def send(self, body: object) -> None: ...
+
+        def getAllResponseHeaders(self) -> str:  # noqa: N802
+            return (
+                "content-type: application/json\r\n"
+                "content-encoding: gzip\r\ncontent-length: 3\r\n"
+            )
+
+    monkeypatch.setitem(sys.modules, "js", SimpleNamespace(XMLHttpRequest=FakeXhr))
+    client = httpx.Client(transport=XhrTransport())
+    response = client.get("http://localhost:11434/v1/models")
+    assert response.json() == {"ok": True}
+
+
 def test_check_runs_inline_without_threads(
     example_path: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

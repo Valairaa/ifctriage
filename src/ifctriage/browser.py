@@ -32,6 +32,7 @@ logger = logging.getLogger(__name__)
 
 WORK_DIR = Path("/tmp/ifctriage")
 _SKIPPED_HEADERS = {"host", "content-length", "accept-encoding", "connection"}
+_ENCODED_HEADERS = {"content-encoding", "content-length", "transfer-encoding"}
 
 
 class XhrTransport(httpx.BaseTransport):
@@ -56,16 +57,24 @@ class XhrTransport(httpx.BaseTransport):
         body = request.read()
         try:
             xhr.send(body.decode("utf-8") if body else None)
-        except Exception as error:  # a JsException: CORS, offline, refused
+        except Exception as error:  # a JsException: timeout, CORS, offline, refused
+            if "timeout" in str(error).lower():
+                raise httpx.ReadTimeout(str(error), request=request) from None
             raise httpx.ConnectError(str(error), request=request) from None
         if xhr.status == 0:
             raise httpx.ConnectError(
                 "Keine Antwort (Verbindung oder CORS blockiert).", request=request
             )
+        # The browser has already decoded the body: drop the headers that
+        # describe the encoded one, or httpx would decode it a second time.
         headers = [
-            tuple(line.split(": ", 1))
-            for line in str(xhr.getAllResponseHeaders()).strip().split("\r\n")
-            if ": " in line
+            (name, value)
+            for name, value in (
+                line.split(": ", 1)
+                for line in str(xhr.getAllResponseHeaders()).strip().split("\r\n")
+                if ": " in line
+            )
+            if name.lower() not in _ENCODED_HEADERS
         ]
         return httpx.Response(
             xhr.status,
