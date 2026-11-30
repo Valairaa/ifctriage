@@ -1,9 +1,26 @@
-"""Change log as CSV (semicolon-separated, UTF-8 with BOM, opens in Swiss Excel)."""
+"""Change log as CSV (semicolon-separated, UTF-8 with BOM, opens in Swiss Excel).
+
+Names and values come from the IFC file, so they are untrusted: text that
+Excel would read as a formula (``=HYPERLINK(...)``) is written as plain text.
+"""
 
 import csv
 from pathlib import Path
+from typing import Any
 
 from ifctriage.core.model import Decision, ElementInfo
+
+_FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+
+
+def cell(value: Any) -> Any:
+    """Return `value` for a CSV cell; text starting like a formula gets a ``'``."""
+    if value is None:
+        return ""
+    if isinstance(value, str) and value.startswith(_FORMULA_START):
+        return "'" + value
+    return value
+
 
 COLUMNS = [
     "GlobalId",
@@ -32,17 +49,17 @@ def write_changelog(
             info = elements.get(d.guid)
             writer.writerow(
                 [
-                    d.guid,
-                    info.ifc_class if info else "",
-                    (info.name or "") if info else "",
-                    (info.storey or "") if info else "",
-                    d.property,
-                    "" if d.old_value is None else d.old_value,
-                    "" if d.new_value is None else d.new_value,
+                    cell(d.guid),
+                    cell(info.ifc_class if info else None),
+                    cell(info.name if info else None),
+                    cell(info.storey if info else None),
+                    cell(d.property),
+                    cell(d.old_value),
+                    cell(d.new_value),
                     d.accepted_suggestion,
                     "" if d.confidence is None else f"{d.confidence:.2f}",
-                    d.checker,
-                    d.author,
+                    cell(d.checker),
+                    cell(d.author),
                     d.decided_at,
                 ]
             )

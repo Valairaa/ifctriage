@@ -113,3 +113,23 @@ def test_exports(example_model: ifcopenshell.file, tmp_path: Path) -> None:
     assert bcf.stat().st_size > 0
     csv = write_changelog(tmp_path / "c.csv", result.elements, decisions)
     assert column.GlobalId in csv.read_text(encoding="utf-8-sig")
+
+
+def test_changelog_defuses_formulas(tmp_path: Path) -> None:
+    """Names come from the IFC file: Excel must not run them as formulas."""
+    import csv
+
+    from ifctriage.core.changelog import cell, write_changelog
+    from ifctriage.core.model import Decision, ElementInfo
+
+    assert cell('=HYPERLINK("x")') == '\'=HYPERLINK("x")'
+    assert cell("Wand") == "Wand" and cell(None) == "" and cell(True) is True
+    info = ElementInfo("G1", "IfcWall", "@SUM(A1)", "+1 OG", None)
+    path = write_changelog(
+        tmp_path / "log.csv",
+        {"G1": info},
+        [Decision("G1", "P.Name", "-x", "=1+1", False)],
+    )
+    with path.open(encoding="utf-8-sig") as handle:
+        row = list(csv.reader(handle, delimiter=";"))[1]
+    assert row[2:7] == ["'@SUM(A1)", "'+1 OG", "P.Name", "'-x", "'=1+1"]
