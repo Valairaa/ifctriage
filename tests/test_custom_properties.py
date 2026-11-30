@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 
 from ifctriage.core.checkers.llm import normalize
 from ifctriage.core.context import build_context
-from ifctriage.core.corrections import write_corrected_ifc
+from ifctriage.core.corrections import write_corrected_ifc, write_corrections
 from ifctriage.core.custom_properties import (
     ClassificationProperty,
     PropertyChoice,
@@ -299,3 +299,26 @@ def test_language_model_gets_descriptions_and_codes(tmp_path: Path) -> None:
         for f in missing
     )
     assert {f.property for f in result.findings} == {FACADE_KEY, CLASSES_KEY}
+
+
+@pytest.mark.parametrize("schema", SCHEMAS)
+def test_classification_codes_can_be_swapped(schema: str, tmp_path: Path) -> None:
+    """Moving every element off a code must not delete that code from the file."""
+    model = ifcopenshell.open(str(write_example_model(tmp_path / "a.ifc", schema)))
+    specs = _specs(model, CLASSES)
+    spec = specs[CLASSES_KEY]
+    elements = checkable_elements(model)
+    columns = [el for el in elements if spec.read(el) == "S1"]
+    wall = next(el for el in elements if spec.read(el) == "W1")
+    decisions = [
+        Decision(el.GlobalId, CLASSES_KEY, "S1", "W1", False) for el in columns
+    ] + [Decision(wall.GlobalId, CLASSES_KEY, "W1", "S1", False)]
+    entities = len(list(model))
+
+    target = write_corrections(model, tmp_path / "out.ifc", decisions, specs)
+
+    assert len(list(model)) == entities and spec.read(wall) == "W1"
+    written = ifcopenshell.open(str(target))
+    assert spec.read(written.by_guid(wall.GlobalId)) == "S1"
+    assert {spec.read(written.by_guid(el.GlobalId)) for el in columns} == {"W1"}
+    assert _errors(written) == []

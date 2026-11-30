@@ -19,7 +19,6 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 import ifcopenshell
-import ifcopenshell.api.classification
 import ifcopenshell.api.owner
 import ifcopenshell.api.root
 import ifcopenshell.util.classification
@@ -193,17 +192,21 @@ class ClassificationProperty:
         element: ifcopenshell.entity_instance,
         value: Any,
     ) -> None:
-        """Replace the element's own reference in this system; ``None`` removes it."""
+        """Replace the element's own reference in this system; ``None`` removes it.
+
+        References stay in the file even when no element uses them any more, so
+        a later decision can still assign that code (e.g. two elements swap).
+        """
+        target = None
+        if value is not None:
+            target = self._find_reference(model, value)
+            if target is None:
+                raise ValueError(f"Code {value!r} does not exist in {self.system}.")
         for reference in self._references(element, own=True):
-            ifcopenshell.api.classification.remove_reference(
-                model, reference=reference, products=[element]
-            )
-        if value is None:
-            return
-        reference = self._find_reference(model, value)
-        if reference is None:
-            raise ValueError(f"Code {value!r} does not exist in {self.system}.")
-        _assign_reference(model, reference, element)
+            if reference != target:
+                _unassign_reference(model, reference, element)
+        if target is not None:
+            _assign_reference(model, target, element)
 
     def _find_reference(
         self, model: ifcopenshell.file, code: str
@@ -229,8 +232,9 @@ def _assign_reference(
     relation = next(
         (
             rel
-            for rel in model.by_type("IfcRelAssociatesClassification")
-            if rel.RelatingClassification == reference
+            for rel in model.get_inverse(reference)
+            if rel.is_a("IfcRelAssociatesClassification")
+            and rel.RelatingClassification == reference
         ),
         None,
     )
@@ -244,6 +248,30 @@ def _assign_reference(
     if element not in relation.RelatedObjects:
         relation.RelatedObjects = [*relation.RelatedObjects, element]
         ifcopenshell.api.owner.update_owner_history(model, element=relation)
+
+
+def _unassign_reference(
+    model: ifcopenshell.file,
+    reference: ifcopenshell.entity_instance,
+    element: ifcopenshell.entity_instance,
+) -> None:
+    """Take the element out of the reference's associations; keep the reference.
+
+    ``ifcopenshell.api.classification.remove_reference`` deletes a reference
+    that no element uses any more, and with it the code.
+    """
+    for rel in list(element.HasAssociations or ()):
+        if not (
+            rel.is_a("IfcRelAssociatesClassification")
+            and rel.RelatingClassification == reference
+        ):
+            continue
+        others = [obj for obj in rel.RelatedObjects if obj != element]
+        if others:
+            rel.RelatedObjects = others
+            ifcopenshell.api.owner.update_owner_history(model, element=rel)
+        else:
+            model.remove(rel)
 
 
 def _name_ok(text: str | None) -> bool:
