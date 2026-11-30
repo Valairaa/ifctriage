@@ -127,6 +127,31 @@ button.active {
   border-color: var(--accent);
 }
 
+/* Start */
+
+.drop.busy {
+  cursor: progress;
+  border-color: var(--accent);
+}
+
+button.link.example {
+  align-self: center;
+  font-size: 0.9rem;
+}
+
+.notice.restore {
+  width: auto;
+  margin: 0.5rem 1rem 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.notice.restore span {
+  flex: 1 1 18rem;
+}
+
 .field {
   display: flex;
   flex-direction: column;

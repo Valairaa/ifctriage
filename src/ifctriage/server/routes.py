@@ -39,6 +39,7 @@ from ifctriage.core.profiles import Profile
 from ifctriage.core.progress import CheckCancelledError, scaled
 from ifctriage.core.properties import PROPERTIES, PropertySpec, is_unset
 from ifctriage.core.triage import run_triage
+from ifctriage.example import write_example_model
 from ifctriage.server.llm_settings import LlmSettings
 from ifctriage.server.schemas import (
     CheckIn,
@@ -158,6 +159,16 @@ def build_router(
                 "Bitte eine .ifc-Datei hochladen (IFC-SPF, nicht .ifczip/.ifcxml).",
             )
         session = open_session(store, filename, lambda target: _copy(file.file, target))
+        return _session_out(session)
+
+    @router.post(
+        "/sessions/example",
+        response_model=SessionOut,
+        status_code=status.HTTP_201_CREATED,
+    )
+    def open_example() -> SessionOut:
+        """Open the built-in example model, for trying the tool without a file."""
+        session = open_session(store, "beispiel.ifc", write_example_model)
         return _session_out(session)
 
     @router.get("/sessions/{session_id}", response_model=SessionOut)

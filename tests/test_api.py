@@ -225,6 +225,14 @@ def test_missing_work_dir_is_created(tmp_path: Path, example_path: Path) -> None
     _upload(client, example_path)
 
 
+def test_example_model_opens_without_a_file(client: TestClient) -> None:
+    opened = client.post("/api/sessions/example")
+    assert opened.status_code == 201, opened.text
+    session = opened.json()
+    assert session["filename"] == "beispiel.ifc" and session["elementCount"] > 0
+    assert _check(client, session["id"])["state"] == "done"
+
+
 def test_standard_properties_have_german_labels(
     client: TestClient, example_path: Path
 ) -> None:

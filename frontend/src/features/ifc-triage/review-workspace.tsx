@@ -20,14 +20,22 @@ import {
 } from "./element-list";
 import { ExportBar } from "./export-bar";
 import { type ElementState, ModelViewer, type ViewMode } from "./model-viewer";
+import {
+  type SavedDecisions,
+  allows,
+  loadDecisions,
+  saveDecisions,
+} from "./saved-decisions";
 
 interface Props {
   session: Session;
+  /** Identifies the model file, to keep its decisions in the browser. */
+  fingerprint: string | null;
   onDecidedChange: (decided: number) => void;
 }
 
 /** Review and correct: list (left), 3D (centre), assistant (right). */
-export function ReviewWorkspace({ session, onDecidedChange }: Props) {
+export function ReviewWorkspace({ session, fingerprint, onDecidedChange }: Props) {
   const [data, setData] = useState<FindingsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -37,6 +45,10 @@ export function ReviewWorkspace({ session, onDecidedChange }: Props) {
   const [busy, setBusy] = useState(false);
   // Each entry is one action, so undoing a bulk decision undoes all of it.
   const [history, setHistory] = useState<string[][]>([]);
+  // Decisions saved earlier for this file: offered once, before saving anew.
+  const [offer, setOffer] = useState<SavedDecisions | null>(null);
+  const [offerChecked, setOfferChecked] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     api
@@ -67,6 +79,33 @@ export function ReviewWorkspace({ session, onDecidedChange }: Props) {
   );
 
   useEffect(() => onDecidedChange(decided), [decided, onDecidedChange]);
+
+  useEffect(() => {
+    if (!data || offerChecked) return;
+    const saved = fingerprint ? loadDecisions(fingerprint) : null;
+    if (saved && saved.items.length > 0 && decided === 0) setOffer(saved);
+    setOfferChecked(true);
+  }, [data, offerChecked, fingerprint, decided]);
+
+  // Keep the decisions in the browser after every change.
+  useEffect(() => {
+    if (!data || !fingerprint || !offerChecked || offer) return;
+    saveDecisions(
+      fingerprint,
+      data.findings.flatMap((f) =>
+        f.decision
+          ? [
+              {
+                guid: f.guid,
+                property: f.property,
+                value: f.decision.newValue,
+                accepted: f.decision.acceptedSuggestion,
+              },
+            ]
+          : [],
+      ),
+    );
+  }, [data, fingerprint, offerChecked, offer]);
 
   // Keep a valid selection when the list changes.
   useEffect(() => {
@@ -193,6 +232,39 @@ export function ReviewWorkspace({ session, onDecidedChange }: Props) {
     void undo(findings);
   }, [history, byKey, filter, undo]);
 
+  const restore = useCallback(async () => {
+    if (!offer) return;
+    const items = offer.items.filter((item) => {
+      const finding = byKey.get(findingKey(item));
+      return finding && !finding.decision && allows(finding.options, item.value);
+    });
+    setOffer(null);
+    if (items.length === 0) {
+      setNotice(t.saved.restored(0, offer.items.length));
+      return;
+    }
+    setBusy(true);
+    try {
+      replace(
+        await api.decide(
+          session.id,
+          items.map((item) => ({
+            guid: item.guid,
+            property: item.property,
+            value: item.value,
+            acceptedSuggestion: item.accepted,
+          })),
+        ),
+      );
+      setHistory((h) => [...h, items.map(findingKey)]);
+      setNotice(t.saved.restored(items.length, offer.items.length - items.length));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }, [offer, byKey, replace, session.id]);
+
   const pick = useCallback(
     (guid: string) => {
       const match =
@@ -288,6 +360,25 @@ export function ReviewWorkspace({ session, onDecidedChange }: Props) {
       {error && (
         <p className="error pad" role="alert">
           {error}
+        </p>
+      )}
+      {offer && (
+        <div className="notice restore" role="status">
+          <span>
+            {t.saved.found(
+              offer.items.length,
+              new Date(offer.savedAt).toLocaleString("de-CH"),
+            )}
+          </span>
+          <button className="primary" disabled={busy} onClick={() => void restore()}>
+            {t.saved.restore}
+          </button>
+          <button onClick={() => setOffer(null)}>{t.saved.discard}</button>
+        </div>
+      )}
+      {notice && !offer && (
+        <p className="notice" role="status">
+          {notice}
         </p>
       )}
       <div className="columns">

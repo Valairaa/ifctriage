@@ -212,6 +212,9 @@ export const api = {
     return request<Session>("/sessions", { method: "POST", body: form });
   },
 
+  /** Open the built-in example model (no file needed). */
+  openExample: () => request<Session>("/sessions/example", { method: "POST" }),
+
   session: (id: string) => request<Session>(`/sessions/${id}`),
 
   deleteSession: (id: string) =>

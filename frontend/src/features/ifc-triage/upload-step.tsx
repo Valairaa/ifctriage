@@ -4,46 +4,49 @@ import { t } from "@/i18n/messages";
 import { type Session, api } from "@/lib/api";
 
 import { EngineStatus, useEngineState } from "./engine-status";
+import { fileFingerprint } from "./saved-decisions";
 
 interface Props {
-  onUploaded: (session: Session) => void;
+  /** `fingerprint` identifies the file, to keep its decisions in the browser. */
+  onUploaded: (session: Session, fingerprint: string) => void;
 }
 
-/** Step 1: choose an IFC file and upload it. What to check comes next. */
+/** The example model has no file; its decisions are kept under this name. */
+export const EXAMPLE_FINGERPRINT = "example";
+
+/** Step 1: open an IFC file (it opens right away) or the example model. */
 export function UploadStep({ onUploaded }: Props) {
-  const [file, setFile] = useState<File | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const engine = useEngineState();
   const starting = engine.stage !== "ready" && engine.stage !== "failed";
 
-  const chooseFile = (chosen: File | null) => {
+  const open = async (label: string, load: () => Promise<Session>, fingerprint: string) => {
+    setBusy(label);
     setError(null);
-    if (chosen && !chosen.name.toLowerCase().endsWith(".ifc")) {
+    try {
+      onUploaded(await load(), fingerprint);
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(null);
+    }
+  };
+
+  const chooseFile = (file: File | null) => {
+    if (!file || busy) return;
+    if (!file.name.toLowerCase().endsWith(".ifc")) {
       setError(t.upload.notIfc);
       return;
     }
-    setFile(chosen);
-  };
-
-  const upload = async () => {
-    if (!file) return;
-    setBusy(true);
-    setError(null);
-    try {
-      onUploaded(await api.upload(file));
-    } catch (e) {
-      setError((e as Error).message);
-      setBusy(false);
-    }
+    void open(t.upload.uploading(file.name), () => api.upload(file), fileFingerprint(file));
   };
 
   return (
     <div className="card">
       <h2>{t.upload.title}</h2>
       <label
-        className={`drop${dragging ? " dragging" : ""}`}
+        className={`drop${dragging ? " dragging" : ""}${busy ? " busy" : ""}`}
         onDragOver={(e) => {
           e.preventDefault();
           setDragging(true);
@@ -59,23 +62,30 @@ export function UploadStep({ onUploaded }: Props) {
           type="file"
           accept=".ifc"
           hidden
-          onChange={(e) => chooseFile(e.target.files?.[0] ?? null)}
+          disabled={busy !== null}
+          onChange={(e) => {
+            chooseFile(e.target.files?.[0] ?? null);
+            e.target.value = ""; // the same file again triggers a change
+          }}
         />
-        {file ? (
-          <strong>
-            {file.name}{" "}
-            <span className="muted">
-              ({(file.size / 1e6).toFixed(1)} MB)
-            </span>
-          </strong>
+        {busy ? (
+          <span>
+            <span className="spinner" aria-hidden /> {busy}
+            {starting && <span className="muted small"> · {t.engine.idle}</span>}
+          </span>
         ) : (
           t.upload.drop
         )}
       </label>
-      <button className="primary" disabled={!file || busy} onClick={upload}>
-        {busy ? (starting ? t.engine.idle : t.upload.uploading) : t.upload.next}
-      </button>
       {error && <p className="error">{error}</p>}
+      <button
+        type="button"
+        className="link example"
+        disabled={busy !== null}
+        onClick={() => void open(t.upload.exampleBusy, api.openExample, EXAMPLE_FINGERPRINT)}
+      >
+        {t.upload.example}
+      </button>
       <EngineStatus />
     </div>
   );

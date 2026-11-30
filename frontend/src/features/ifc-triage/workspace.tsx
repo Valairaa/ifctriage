@@ -10,6 +10,7 @@ import { SetupStep } from "./setup-step";
 import { UploadStep } from "./upload-step";
 
 const SESSION_KEY = "ifctriage.session";
+const FINGERPRINT_KEY = "ifctriage.fingerprint";
 
 /**
  * The whole tool: load -> choose what to check -> check -> review/correct/export.
@@ -19,6 +20,9 @@ const SESSION_KEY = "ifctriage.session";
  */
 export function TriageWorkspace() {
   const [session, setSession] = useState<Session | null>(null);
+  const [fingerprint, setFingerprint] = useState<string | null>(() =>
+    sessionStorage.getItem(FINGERPRINT_KEY),
+  );
   const [restoring, setRestoring] = useState(true);
   const [llm, setLlm] = useState<LlmSettings | null>(null);
   const [llmOpen, setLlmOpen] = useState(false);
@@ -54,6 +58,20 @@ export function TriageWorkspace() {
   useEffect(() => {
     if (session) sessionStorage.setItem(SESSION_KEY, session.id);
   }, [session]);
+
+  useEffect(() => {
+    if (fingerprint) sessionStorage.setItem(FINGERPRINT_KEY, fingerprint);
+    else sessionStorage.removeItem(FINGERPRINT_KEY);
+  }, [fingerprint]);
+
+  // Browser build: the session lives only in this tab. Decisions are saved
+  // and can be restored, but the model would have to be checked again.
+  useEffect(() => {
+    if (!inBrowser || decided === 0) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [decided]);
 
   const reset = useCallback(() => {
     if (decided > 0 && !window.confirm(t.confirmNewModel(decided))) return;
@@ -103,8 +121,9 @@ export function TriageWorkspace() {
       {notice && !session && <p className="notice">{notice}</p>}
       {!restoring && !session && (
         <UploadStep
-          onUploaded={(uploaded) => {
+          onUploaded={(uploaded, file) => {
             setNotice(null);
+            setFingerprint(file);
             setSession(uploaded);
           }}
         />
@@ -125,7 +144,12 @@ export function TriageWorkspace() {
         />
       )}
       {session?.state === "done" && (
-        <ReviewWorkspace session={session} onDecidedChange={setDecided} />
+        <ReviewWorkspace
+          key={session.id}
+          session={session}
+          fingerprint={fingerprint}
+          onDecidedChange={setDecided}
+        />
       )}
       {llmOpen && (
         <LlmSettingsDialog onClose={() => setLlmOpen(false)} onSaved={setLlm} />
