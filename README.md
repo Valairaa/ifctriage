@@ -15,13 +15,16 @@ Works end to end with two checkers:
 
 The app:
 
-- upload IFC (IFC2X3, IFC4, IFC4X3; see [IFC schemas](#ifc-schemas)), progress with cancel
+- open IFC (IFC2X3, IFC4, IFC4X3; see [IFC schemas](#ifc-schemas)) by dropping it, or try the built-in example model; progress with cancel
 - choose what to check: IFC standard properties, any property of any pset in the model (or one that is not there yet), classification systems; see [Choosing what to check](#choosing-what-to-check)
-- traffic-light overview, finding list (filter; group by property, similar elements, class or storey; surest errors first)
+- traffic-light overview, finding list (filter; group by property, similar elements, class or storey; surest errors first); only the visible rows are rendered, so thousands of findings stay smooth
+- group actions: *Alle …* on a group of the list accepts all suggestions, keeps all values, or sets one value for all open findings of the group; undone as a whole
+- standard properties with German names, e.g. *Tragend (LoadBearing)*
 - 3D view (three.js): the selected element in its status colour, similar elements lighter, click to pick; modes *Element*, *Umgebung* (a box with 1.5 m margin around the element, everything outside hidden and cut off) and *Gesamt*; smooth on large models (see [Viewer](#viewer))
 - the setup step explains both ways of checking (calculation or language model) and what each brings
 - correction assistant: accept the suggestion, apply it to all similar elements, keep the current value, or pick a valid value (yes/no, PredefinedType enum from the schema, classification codes with titles, text with the model's values as suggestions); undo also undoes bulk decisions
-- a reload keeps the review (while the server runs; not in the browser version)
+- a reload keeps the review while the server runs; decisions are also saved in the browser per file and offered for restoring when the same file is checked again (see [Browser version](#browser-version))
+- light and dark mode, following the system setting
 - runs as a local server (`ifctriage serve`) or entirely in the browser (GitHub Pages)
 - export: corrected IFC (`<name>_triage.ifc`, the original is never overwritten), BCF 3.0, CSV change log
 
@@ -124,7 +127,7 @@ Tests run the whole workflow (check, correct, BCF, GLB, API) in all three schema
 
 The GitHub Pages site is the same app without a server: Python ([Pyodide](https://pyodide.org)) runs in a Web Worker with IfcOpenShell for WebAssembly, and the unchanged FastAPI app answers the page's requests in-process (`src/ifctriage/browser.py`). The IFC file stays in the browser's memory.
 
-- **First visit**: about 40 MB (Pyodide from its CDN, about 15 MB of wheels from the site), then from the browser cache. Wheels sit in folders named after their content hash, so a new release never mixes with cached files.
+- **First visit**: about 40 MB (Pyodide from its CDN, about 15 MB of wheels from the site). A service worker (`frontend/pwa/sw.js`) keeps them, so later visits start from the cache and the app also works **offline**; it can be installed as an app (PWA). Wheels sit in folders named after their content hash, so a new release never mixes with cached files; pages and the wheel manifest are always fetched fresh first.
 - **Large models**: measured on an M1 Pro (Edge):
 
   | Model | Open | Check | Corrected IFC |
@@ -133,7 +136,8 @@ The GitHub Pages site is the same app without a server: Python ([Pyodide](https:
   | 176 MB, 12088 elements | 16 s | 25 s | 42 s |
 
   Browser memory (WebAssembly, at most 4 GB) allows models up to roughly 500 MB. For larger models, or many models a day, use `ifctriage serve`: it is faster (multi-threaded) and has no memory limit.
-- **Differences to the server**: one thread, so a check cannot be interrupted; *Abbrechen* restarts Python and the model has to be loaded again. A reload starts over.
+- **Differences to the server**: one thread, so a check cannot be interrupted; *Abbrechen* restarts Python and the model has to be loaded again. A reload starts over, so the page asks before leaving with open decisions.
+- **Saved decisions**: every decision is kept in the browser (`localStorage`, the last 5 files, identified by name, size and date). After checking the same file again, the review offers to restore them; findings that no longer exist or values that are no longer valid are skipped.
 - **Language model**: cloud keys stay in the page's memory and go only to the provider. A local Ollama has to allow the page once: `OLLAMA_ORIGINS=https://valairaa.github.io` (then restart Ollama). Some browsers (e.g. Safari) block requests from an https page to `http://localhost`.
 
 Build it locally:
@@ -201,6 +205,7 @@ frontend/src/
     engine/             browser build: Web Worker with Python, and its fetch replacement
   i18n/messages.ts      all visible text
   features/ifc-triage/  the tool: upload, what to check, check, review (list, viewer, assistant), LLM settings
+frontend/pwa/           browser build: service worker, web manifest, icons (the icon is in every build)
 tests/                  pytest: core, grouping, LLM (fake servers), API, all three schemas, picked properties, browser readiness
 ```
 
