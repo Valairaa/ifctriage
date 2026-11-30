@@ -47,12 +47,18 @@ def write_bcf(
     open_findings: list[Finding],
     centres: dict[str, Point],
     author: str = "ifctriage",
+    labels: dict[str, str] | None = None,
 ) -> Path:
-    """Write the BCF file and return its path."""
+    """Write the BCF file and return its path.
+
+    `labels` names property keys for people (e.g. ``Tragend (LoadBearing)``).
+    """
+    labels = labels or {}
     bcf = BcfXml.create_new(project_name)
     # Confirmations (value kept) change nothing; they stay in the change log only.
     for decision in (d for d in decisions if not d.is_confirmation):
         info = elements.get(decision.guid)
+        name = labels.get(decision.property, decision.property)
         confidence = (
             f", Konfidenz {decision.confidence:.0%}"
             if decision.confidence is not None
@@ -63,11 +69,11 @@ def write_bcf(
         )
         topic = bcf.add_topic(
             title=(
-                f"{_label(info, decision.guid)}: {decision.property} "
+                f"{_label(info, decision.guid)}: {name} "
                 f"{_fmt(decision.old_value)} → {_fmt(decision.new_value)}"
             ),
             description=(
-                f"{decision.property} geändert ({source}{confidence}). "
+                f"{name} geändert ({source}{confidence}). "
                 f"Bearbeiter: {decision.author}, {decision.decided_at}."
             ),
             author=decision.author,
@@ -81,9 +87,10 @@ def write_bcf(
         groups[(finding.property, finding.status)].append(finding.guid)
     for (prop, status), guids in sorted(groups.items(), key=lambda kv: -len(kv[1])):
         verdict = "falsch" if status == "wrong" else "unklar"
+        name = labels.get(prop, prop)
         topic = bcf.add_topic(
-            title=f"{len(guids)} × {prop} {verdict}",
-            description=f"Offen nach IfcTriage-Prüfung: {prop} ist {verdict}.",
+            title=f"{len(guids)} × {name} {verdict}",
+            description=f"Offen nach IfcTriage-Prüfung: {name} ist {verdict}.",
             author=author,
             topic_type="Issue",
             topic_status="Open",

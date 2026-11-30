@@ -16,11 +16,15 @@ export const DEFAULT_CHOICES: PropertyChoice[] = STANDARD.map((name) => ({
   name,
 }));
 
-export function choiceLabel(choice: PropertyChoice): string {
+/** For people; standard properties get their German name from the model's offer. */
+export function choiceLabel(
+  choice: PropertyChoice,
+  offered?: PropertiesResponse,
+): string {
   if (choice.source === "pset") return `${choice.name} (${choice.pset})`;
   if (choice.source === "classification")
     return `${t.setup.classificationTitle} ${choice.name}`;
-  return choice.name;
+  return offered?.standard.find((p) => p.name === choice.name)?.label ?? choice.name;
 }
 
 /** Whether the model offers the choice (and it can be checked). */

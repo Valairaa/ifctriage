@@ -83,7 +83,7 @@ export function PropertyPicker({ offered, selected, onChange }: Props) {
           <ul className="chips">
             {selected.map((choice) => (
               <li key={choiceKey(choice)} className={`chip chip-${choice.source}`}>
-                <span>{choiceLabel(choice)}</span>
+                <span>{choiceLabel(choice, offered)}</span>
                 {choice.kind && (
                   <small className="muted">{t.setup.kinds[choice.kind]}</small>
                 )}
@@ -112,7 +112,7 @@ export function PropertyPicker({ offered, selected, onChange }: Props) {
                 onChange={(e) => toggleStandard(p.name, e.target.checked)}
               />
               <span>
-                <strong>{p.name}</strong>{" "}
+                <strong>{p.label}</strong>{" "}
                 <span className="muted small">{stats(p, total)}</span>
               </span>
             </label>

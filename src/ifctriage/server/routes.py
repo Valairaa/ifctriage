@@ -324,6 +324,7 @@ def build_router(
                     decisions=decisions,
                     open_findings=open_findings,
                     centres=session.scene.centres if session.scene else {},
+                    labels={k: s.label for k, s in session.properties.items()},
                 )
                 name, media = f"{session.stem}_triage.bcf", "application/octet-stream"
             else:
@@ -585,6 +586,7 @@ def _properties_out(session: Session, inventory: ModelInventory) -> PropertiesOu
             PropertyOut(
                 source="standard",
                 name=key,
+                label=spec.label,
                 kind=kind,
                 supported=True,
                 elements=len(applicable),
@@ -603,6 +605,7 @@ def _properties_out(session: Session, inventory: ModelInventory) -> PropertiesOu
             PropertyOut(
                 source="pset",
                 name=name,
+                label=name,
                 pset=pset,
                 kind=kind,
                 supported=kind in ("boolean", "text"),
@@ -627,6 +630,7 @@ def _properties_out(session: Session, inventory: ModelInventory) -> PropertiesOu
         PropertyOut(
             source="classification",
             name=system,
+            label=f"Klassifikation {system}",
             kind="enum",
             supported=bool(stats.codes),
             elements=stats.elements,

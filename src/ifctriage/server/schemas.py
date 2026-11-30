@@ -51,6 +51,8 @@ class PropertyOut(ApiModel):
 
     source: Literal["standard", "pset", "classification"]
     name: str
+    label: str
+    """For people, e.g. ``Tragend (LoadBearing)``."""
     pset: str | None = None
     kind: Literal["boolean", "text", "enum", "number", "other"]
     supported: bool

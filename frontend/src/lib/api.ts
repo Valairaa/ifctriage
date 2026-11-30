@@ -55,6 +55,8 @@ export interface PropertyChoice {
 export interface OfferedProperty {
   source: PropertySource;
   name: string;
+  /** For people, e.g. "Tragend (LoadBearing)". */
+  label: string;
   pset: string | null;
   kind: "boolean" | "text" | "enum" | "number" | "other";
   supported: boolean;
