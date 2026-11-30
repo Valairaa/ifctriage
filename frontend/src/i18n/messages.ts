@@ -165,6 +165,18 @@ export const de = {
     allDone: "Alles erledigt. Exportiere jetzt IFC, BCF und Protokoll (oben rechts).",
     nothingFound: "Keine Befunde: Alle geprüften Werte sind plausibel.",
     noStorey: "ohne Geschoss",
+    bulk: {
+      open: "Alle …",
+      openTitle: "Alle offenen Befunde dieser Gruppe auf einmal entscheiden",
+      close: "Schliessen",
+      accept: (n: number) => `${n} Vorschläge übernehmen`,
+      keep: (n: number) => `${n} belassen`,
+      value: (n: number) => `Wert für alle ${n}:`,
+      mixed: "Unterschiedliche Eigenschaften: für einen gemeinsamen Wert nach «Eigenschaft» gruppieren.",
+      nothing: "Alles in dieser Gruppe ist entschieden.",
+      confirm: (n: number) =>
+        `${n} Befunde auf einmal entscheiden? Mit U (Rückgängig) lässt sich das als Ganzes zurücknehmen.`,
+    },
   },
   viewer: {
     modes: { element: "Element", context: "Umgebung", all: "Gesamt" },

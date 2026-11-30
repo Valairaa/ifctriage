@@ -165,7 +165,11 @@ export function ReviewWorkspace({ session, fingerprint, onDecidedChange }: Props
   );
 
   const decide = useCallback(
-    async (findings: Finding[], value: Value, accepted: boolean) => {
+    async (
+      findings: Finding[],
+      value: Value | ((finding: Finding) => Value),
+      accepted: boolean,
+    ) => {
       if (findings.length === 0) return;
       const keys = findings.map(findingKey);
       const done = new Set(keys);
@@ -185,7 +189,7 @@ export function ReviewWorkspace({ session, fingerprint, onDecidedChange }: Props
             findings.map((f) => ({
               guid: f.guid,
               property: f.property,
-              value,
+              value: typeof value === "function" ? value(f) : value,
               acceptedSuggestion: accepted,
             })),
           ),
@@ -392,9 +396,13 @@ export function ReviewWorkspace({ session, fingerprint, onDecidedChange }: Props
           selectedKey={selectedKey}
           filter={filter}
           groupBy={groupBy}
+          busy={busy}
           onFilter={setFilter}
           onGroupBy={setGroupBy}
           onSelect={setSelectedKey}
+          onBulk={(findings, value, accepted) =>
+            void decide(findings, value, accepted)
+          }
         />
         <main className="centre">
           <div className="modes">

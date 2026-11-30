@@ -811,3 +811,52 @@ progress.mini {
     transform: rotate(360deg);
   }
 }
+
+/* Element list: only the rows in view are rendered */
+
+.list-rows {
+  position: relative;
+  width: 100%;
+}
+
+.list-row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+}
+
+.group-head .group-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.group-head .group-title button.link {
+  font-size: 0.75rem;
+  text-transform: none;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+.bulk {
+  margin: 0 0.75rem 0.6rem;
+  padding: 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.bulk p {
+  margin: 0;
+}
+
+.bulk-value {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
