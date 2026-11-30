@@ -99,18 +99,19 @@ def write_corrections(
 ) -> Path:
     """Write `model` with `decisions` applied to `target`; `model` stays unchanged.
 
-    The changes are recorded as a transaction and undone after writing, so a
-    large model is not opened a second time (memory matters in the browser).
+    The changes are recorded as a transaction and rolled back after writing, so
+    a large model is not opened a second time (memory matters in the browser).
+    The rollback also runs when applying or writing fails halfway; the
+    transaction is discarded, not kept for redo.
     """
+    if not model.history_size:
+        raise RuntimeError("Transactions are disabled (history_size 0).")
     model.begin_transaction()
     try:
         apply_decisions(model, decisions, properties)
-    finally:
-        model.end_transaction()
-    try:
         model.write(str(target))
     finally:
-        model.undo()
+        model.discard_transaction()
     return target
 
 

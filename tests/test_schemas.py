@@ -19,7 +19,7 @@ from ifctriage.core.model import Decision
 from ifctriage.core.profiles import load_profiles
 from ifctriage.core.properties import get_property
 from ifctriage.core.triage import run_triage
-from ifctriage.example import SCHEMAS, write_example_model
+from ifctriage.example import SCHEMAS, build_example_model, write_example_model
 from ifctriage.server.app import create_app
 
 IDENTIFIER = {"IFC2X3": "IFC2X3", "IFC4": "IFC4", "IFC4X3": "IFC4X3_ADD2"}
@@ -198,3 +198,11 @@ def test_unsupported_schema_is_named(
         upload = client.post("/api/sessions", files={"file": ("a.ifc", handle)})
     assert upload.status_code == 400
     assert hint in upload.json()["detail"]
+
+
+@pytest.mark.parametrize("schema", SCHEMAS)
+def test_example_model_has_stable_guids(schema: str) -> None:
+    """Saved decisions refer to GlobalIds: the example keeps them between builds."""
+    first = {e.GlobalId for e in build_example_model(schema).by_type("IfcRoot")}
+    again = {e.GlobalId for e in build_example_model(schema).by_type("IfcRoot")}
+    assert first == again and len(first) > 10

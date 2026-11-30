@@ -11,8 +11,12 @@ unclassified).
 
 It can be written in IFC2X3, IFC4 or IFC4X3. In IFC2X3 the walls are
 ``IfcWallStandardCase`` and have no ``PredefinedType``, as in real IFC2X3 exports.
+
+The GlobalIds are the same on every build (per schema), like those of a real
+file: decisions saved in the browser can be restored for the example too.
 """
 
+import uuid
 from pathlib import Path
 
 import ifcopenshell
@@ -25,6 +29,7 @@ import ifcopenshell.api.pset
 import ifcopenshell.api.root
 import ifcopenshell.api.spatial
 import ifcopenshell.api.unit
+import ifcopenshell.guid
 import numpy as np
 
 from ifctriage.core.corrections import ensure_owner
@@ -186,7 +191,17 @@ def build_example_model(schema: str = "IFC4") -> ifcopenshell.file:
     )
     top = model.by_type("IfcBuildingStorey")[-1]
     place(roof, rep, _matrix(0, 0, 2 * HEIGHT), top)
+    _stable_guids(model, schema)
     return model
+
+
+def _stable_guids(model: ifcopenshell.file, schema: str) -> None:
+    """Replace the random GlobalIds by ones derived from the build order."""
+    for index, entity in enumerate(model.by_type("IfcRoot")):
+        name = f"ifctriage-example-{schema}-{index}"
+        entity.GlobalId = ifcopenshell.guid.compress(
+            uuid.uuid5(uuid.NAMESPACE_URL, name).hex
+        )
 
 
 def write_example_model(path: Path, schema: str = "IFC4") -> Path:

@@ -1,13 +1,17 @@
-import { useEffect, useRef } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { t } from "@/i18n/messages";
 import {
   type ElementInfo,
   type Finding,
   type GroupInfo,
+  type Value,
   findingKey,
 } from "@/lib/api";
 import { formatConfidence, formatValue } from "@/lib/format";
+
+import { ValueInput } from "./value-input";
 
 export type Filter = keyof typeof t.list.filters;
 export type GroupBy = keyof typeof t.list.groups;
@@ -93,7 +97,9 @@ export function buildGroups(
   for (const finding of findings) {
     if (!matchesFilter(finding, filter)) continue;
     const label = labelOf(finding, elements[finding.guid], groupBy, similar);
-    groups.set(label, [...(groups.get(label) ?? []), finding]);
+    const items = groups.get(label);
+    if (items) items.push(finding);
+    else groups.set(label, [finding]);
   }
   return [...groups.entries()]
     .map(([label, items]) => ({
@@ -107,6 +113,20 @@ export function buildGroups(
     );
 }
 
+/** Decide many findings at once; `value` may differ per finding. */
+export type BulkDecide = (
+  findings: Finding[],
+  value: Value | ((finding: Finding) => Value),
+  accepted: boolean,
+) => void;
+
+/** Above this many findings, a bulk decision asks first. */
+const CONFIRM_FROM = 50;
+
+type Row =
+  | { kind: "head"; group: Group }
+  | { kind: "item"; finding: Finding };
+
 interface Props {
   groups: Group[];
   elements: Record<string, ElementInfo>;
@@ -114,11 +134,17 @@ interface Props {
   selectedKey: string | null;
   filter: Filter;
   groupBy: GroupBy;
+  busy: boolean;
   onFilter: (filter: Filter) => void;
   onGroupBy: (groupBy: GroupBy) => void;
   onSelect: (key: string) => void;
+  onBulk: BulkDecide;
 }
 
+/**
+ * The findings, grouped. Only the rows in view are rendered, so a list of
+ * thousands of findings scrolls and updates without delay.
+ */
 export function ElementList({
   groups,
   elements,
@@ -126,15 +152,50 @@ export function ElementList({
   selectedKey,
   filter,
   groupBy,
+  busy,
   onFilter,
   onGroupBy,
   onSelect,
+  onBulk,
 }: Props) {
-  const selectedRef = useRef<HTMLButtonElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [bulkOpen, setBulkOpen] = useState<string | null>(null);
+
+  const rows = useMemo(() => {
+    const result: Row[] = [];
+    for (const group of groups) {
+      if (group.label) result.push({ kind: "head", group });
+      for (const finding of group.items) result.push({ kind: "item", finding });
+    }
+    return result;
+  }, [groups]);
+  const indexOf = useMemo(
+    () =>
+      new Map(
+        rows.flatMap((row, index) =>
+          row.kind === "item" ? [[findingKey(row.finding), index] as const] : [],
+        ),
+      ),
+    [rows],
+  );
+
+  const virtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: (index) => (rows[index].kind === "head" ? 34 : 52),
+    getItemKey: (index) => {
+      const row = rows[index];
+      return row.kind === "head"
+        ? `head:${row.group.label}`
+        : findingKey(row.finding);
+    },
+    overscan: 12,
+  });
 
   useEffect(() => {
-    selectedRef.current?.scrollIntoView({ block: "nearest" });
-  }, [selectedKey]);
+    const index = selectedKey ? indexOf.get(selectedKey) : undefined;
+    if (index !== undefined) virtualizer.scrollToIndex(index, { align: "auto" });
+  }, [selectedKey, indexOf, virtualizer]);
 
   return (
     <aside className="list">
@@ -166,45 +227,175 @@ export function ElementList({
           </select>
         </label>
       </div>
-      <div className="list-scroll">
+      <div className="list-scroll" ref={scrollRef}>
         {groups.length === 0 && <p className="muted pad">{emptyText}</p>}
-        {groups.map((group) => (
-          <section key={group.label}>
-            {group.label && (
-              <h3 className="group-title">
-                {group.items.length} × {group.label}
-              </h3>
-            )}
-            {group.items.map((finding) => {
-              const key = findingKey(finding);
-              const element = elements[finding.guid];
-              const selected = key === selectedKey;
-              return (
-                <button
-                  key={key}
-                  ref={selected ? selectedRef : undefined}
-                  className={`row status-${finding.decision ? "done" : finding.status}${selected ? " selected" : ""}`}
-                  onClick={() => onSelect(key)}
-                >
-                  <span className="row-title">
-                    {element.name ?? element.guid}
-                    <small>{element.ifcClass}</small>
-                  </span>
-                  <span className="row-change">
-                    {finding.propertyLabel}:{" "}
-                    {formatValue(finding.currentValue, finding.options.labels)} →{" "}
-                    {finding.decision
-                      ? formatValue(finding.decision.newValue, finding.options.labels)
-                      : finding.suggestedValue !== null
-                        ? `${formatValue(finding.suggestedValue, finding.options.labels)} (${formatConfidence(finding.confidence)})`
-                        : "—"}
-                  </span>
-                </button>
-              );
-            })}
-          </section>
-        ))}
+        <div
+          className="list-rows"
+          style={{ height: virtualizer.getTotalSize() }}
+        >
+          {virtualizer.getVirtualItems().map((item) => {
+            const row = rows[item.index];
+            return (
+              <div
+                key={item.key}
+                data-index={item.index}
+                ref={virtualizer.measureElement}
+                className="list-row"
+                style={{ transform: `translateY(${item.start}px)` }}
+              >
+                {row.kind === "head" ? (
+                  <GroupHead
+                    group={row.group}
+                    open={bulkOpen === row.group.label}
+                    busy={busy}
+                    onToggle={(open) => setBulkOpen(open ? row.group.label : null)}
+                    onBulk={onBulk}
+                  />
+                ) : (
+                  <FindingRow
+                    finding={row.finding}
+                    element={elements[row.finding.guid]}
+                    selected={findingKey(row.finding) === selectedKey}
+                    onSelect={onSelect}
+                  />
+                )}
+              </div>
+            );
+          })}
+        </div>
       </div>
     </aside>
+  );
+}
+
+function FindingRow({
+  finding,
+  element,
+  selected,
+  onSelect,
+}: {
+  finding: Finding;
+  element: ElementInfo;
+  selected: boolean;
+  onSelect: (key: string) => void;
+}) {
+  const labels = finding.options.labels;
+  return (
+    <button
+      className={`row status-${finding.decision ? "done" : finding.status}${selected ? " selected" : ""}`}
+      aria-current={selected || undefined}
+      onClick={() => onSelect(findingKey(finding))}
+    >
+      <span className="row-title">
+        {element.name ?? element.guid}
+        <small>{element.ifcClass}</small>
+      </span>
+      <span className="row-change">
+        {finding.propertyLabel}: {formatValue(finding.currentValue, labels)} →{" "}
+        {finding.decision
+          ? formatValue(finding.decision.newValue, labels)
+          : finding.suggestedValue !== null
+            ? `${formatValue(finding.suggestedValue, labels)} (${formatConfidence(finding.confidence)})`
+            : "—"}
+      </span>
+    </button>
+  );
+}
+
+/** Group title; "Alle …" opens what one decision can do for the whole group. */
+function GroupHead({
+  group,
+  open,
+  busy,
+  onToggle,
+  onBulk,
+}: {
+  group: Group;
+  open: boolean;
+  busy: boolean;
+  onToggle: (open: boolean) => void;
+  onBulk: BulkDecide;
+}) {
+  const pending = group.items.filter((f) => f.decision === null);
+  const suggested = pending.filter((f) => f.suggestedValue !== null);
+  // A shared value needs one set of valid values (e.g. one property).
+  const optionIds = new Set(pending.map((f) => f.optionsId));
+  const shared = optionIds.size === 1 ? pending[0].options : null;
+  const currents = new Set(pending.map((f) => f.currentValue));
+  const current = currents.size === 1 ? pending[0].currentValue : undefined;
+
+  const run = (
+    findings: Finding[],
+    value: Value | ((finding: Finding) => Value),
+    accepted: boolean,
+  ) => {
+    if (findings.length >= CONFIRM_FROM && !window.confirm(t.list.bulk.confirm(findings.length)))
+      return;
+    onBulk(findings, value, accepted);
+  };
+
+  return (
+    <div className="group-head">
+      <h3 className="group-title">
+        <span>
+          {group.items.length} × {group.label}
+        </span>
+        {pending.length > 0 && (
+          <button
+            type="button"
+            className="link"
+            title={t.list.bulk.openTitle}
+            aria-expanded={open}
+            onClick={() => onToggle(!open)}
+          >
+            {open ? t.list.bulk.close : t.list.bulk.open}
+          </button>
+        )}
+      </h3>
+      {open && (
+        <div className="bulk">
+          {pending.length === 0 ? (
+            <p className="muted small">{t.list.bulk.nothing}</p>
+          ) : (
+            <>
+              <div className="choices">
+                {suggested.length > 0 && (
+                  <button
+                    type="button"
+                    className="primary"
+                    disabled={busy}
+                    onClick={() => run(suggested, (f) => f.suggestedValue, true)}
+                  >
+                    {t.list.bulk.accept(suggested.length)}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => run(pending, (f) => f.currentValue, false)}
+                >
+                  {t.list.bulk.keep(pending.length)}
+                </button>
+              </div>
+              {shared ? (
+                <div className="bulk-value">
+                  <span className="muted small">
+                    {t.list.bulk.value(pending.length)}
+                  </span>
+                  <ValueInput
+                    options={shared}
+                    current={current}
+                    busy={busy}
+                    onPick={(value) => run(pending, value, false)}
+                  />
+                </div>
+              ) : (
+                <p className="muted small">{t.list.bulk.mixed}</p>
+              )}
+            </>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

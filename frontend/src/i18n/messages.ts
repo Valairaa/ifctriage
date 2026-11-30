@@ -26,8 +26,9 @@ export const de = {
   upload: {
     title: "IFC laden",
     drop: "IFC-Datei hierher ziehen oder klicken",
-    next: "Weiter",
-    uploading: "Lade hoch …",
+    uploading: (name: string) => `Öffne ${name} …`,
+    example: "Ohne eigene Datei: mit Beispielmodell ausprobieren",
+    exampleBusy: "Öffne Beispielmodell …",
     notIfc: "Bitte eine .ifc-Datei wählen (nicht .ifczip oder .ifcxml).",
     localOnly: "Läuft lokal: Das Modell verlässt diesen Rechner nicht.",
   },
@@ -164,6 +165,18 @@ export const de = {
     allDone: "Alles erledigt. Exportiere jetzt IFC, BCF und Protokoll (oben rechts).",
     nothingFound: "Keine Befunde: Alle geprüften Werte sind plausibel.",
     noStorey: "ohne Geschoss",
+    bulk: {
+      open: "Alle …",
+      openTitle: "Alle offenen Befunde dieser Gruppe auf einmal entscheiden",
+      close: "Schliessen",
+      accept: (n: number) => `${n} Vorschläge übernehmen`,
+      keep: (n: number) => `${n} belassen`,
+      value: (n: number) => `Wert für alle ${n}:`,
+      mixed: "Unterschiedliche Eigenschaften: für einen gemeinsamen Wert nach «Eigenschaft» gruppieren.",
+      nothing: "Alles in dieser Gruppe ist entschieden.",
+      confirm: (n: number) =>
+        `${n} Befunde auf einmal entscheiden? Mit U (Rückgängig) lässt sich das als Ganzes zurücknehmen.`,
+    },
   },
   viewer: {
     modes: { element: "Element", context: "Umgebung", all: "Gesamt" },
@@ -199,6 +212,16 @@ export const de = {
     keys: "Enter übernehmen · Shift+Enter für alle ähnlichen · B belassen · J/K nächstes/voriges · U rückgängig · 1/3 Ansicht",
   },
   values: { true: "Ja", false: "Nein", null: "leer", clear: "Wert entfernen" },
+  saved: {
+    found: (n: number, when: string) =>
+      `Zu dieser Datei gibt es ${n} frühere Entscheidungen (${when}).`,
+    restore: "Wiederherstellen",
+    discard: "Verwerfen",
+    restored: (n: number, skipped: number) =>
+      skipped > 0
+        ? `${n} Entscheidungen wiederhergestellt; ${skipped} passen nicht mehr zu dieser Prüfung.`
+        : `${n} Entscheidungen wiederhergestellt.`,
+  },
   export: {
     title: "Export",
     ifc: (n: number) => `Korrigiertes IFC (${n})`,

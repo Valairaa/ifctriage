@@ -64,6 +64,73 @@ def test_corrections_leave_the_open_model_unchanged(
     assert get_property("PredefinedType").read(again.by_guid(slab.GlobalId)) is None
 
 
+def test_failed_corrections_leave_the_open_model_unchanged(tmp_path: Path) -> None:
+    """A write that fails halfway is rolled back too, not only a successful one."""
+    model = ifcopenshell.open(str(write_example_model(tmp_path / "a.ifc")))
+    column = model.by_type("IfcColumn")[0]
+    entities = len(list(model))
+
+    class Broken:
+        key = "Broken"
+        label = description = "broken"
+
+        def applies(self, element: ifcopenshell.entity_instance) -> bool:
+            return True
+
+        def read(self, element: ifcopenshell.entity_instance) -> None:
+            return None
+
+        def options(self, element: ifcopenshell.entity_instance):
+            return get_property("LoadBearing").options(element)
+
+        def write(self, model, element, value) -> None:
+            get_property("LoadBearing").write(model, element, value)
+            raise RuntimeError("halfway")
+
+    with pytest.raises(RuntimeError, match="halfway"):
+        write_corrections(
+            model,
+            tmp_path / "out.ifc",
+            [Decision(column.GlobalId, "Broken", None, True, False)],
+            {"Broken": Broken()},
+        )
+    assert len(list(model)) == entities
+    assert get_property("LoadBearing").read(column) is None
+    assert not model.history and not model.future  # nothing kept for redo
+
+
+def test_xhr_transport_drops_headers_of_the_encoded_body(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The browser decodes gzip itself; httpx must not try a second time."""
+    import sys
+
+    from ifctriage.browser import XhrTransport
+
+    class FakeXhr:
+        status = 200
+        responseText = '{"ok": true}'  # noqa: N815
+
+        @classmethod
+        def new(cls) -> "FakeXhr":
+            return cls()
+
+        def open(self, *args: object) -> None: ...
+        def setRequestHeader(self, *args: object) -> None: ...  # noqa: N802
+        def send(self, body: object) -> None: ...
+
+        def getAllResponseHeaders(self) -> str:  # noqa: N802
+            return (
+                "content-type: application/json\r\n"
+                "content-encoding: gzip\r\ncontent-length: 3\r\n"
+            )
+
+    monkeypatch.setitem(sys.modules, "js", SimpleNamespace(XMLHttpRequest=FakeXhr))
+    client = httpx.Client(transport=XhrTransport())
+    response = client.get("http://localhost:11434/v1/models")
+    assert response.json() == {"ok": True}
+
+
 def test_check_runs_inline_without_threads(
     example_path: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

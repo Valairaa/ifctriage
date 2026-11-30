@@ -132,11 +132,13 @@ class CommonBoolean:
 
     key: str
     classes: tuple[str, ...]
+    title: str = ""
+    """German name for people, e.g. ``Tragend``."""
 
     @property
     def label(self) -> str:
-        """The property name."""
-        return self.key
+        """German name with the IFC name, e.g. ``Tragend (LoadBearing)``."""
+        return f"{self.title} ({self.key})" if self.title else self.key
 
     @property
     def description(self) -> str:
@@ -205,8 +207,8 @@ class PredefinedType:
 
     @property
     def label(self) -> str:
-        """The attribute name."""
-        return self.key
+        """German name with the IFC name."""
+        return f"Bauteiltyp ({self.key})"
 
     @property
     def description(self) -> str:
@@ -284,8 +286,8 @@ _LOAD_BEARING = (
 PROPERTIES: dict[str, PropertySpec] = {
     spec.key: spec
     for spec in (
-        CommonBoolean("IsExternal", _IS_EXTERNAL),
-        CommonBoolean("LoadBearing", _LOAD_BEARING),
+        CommonBoolean("IsExternal", _IS_EXTERNAL, "Aussenbauteil"),
+        CommonBoolean("LoadBearing", _LOAD_BEARING, "Tragend"),
         PredefinedType(),
     )
 }

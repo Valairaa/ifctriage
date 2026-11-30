@@ -223,3 +223,27 @@ def test_missing_work_dir_is_created(tmp_path: Path, example_path: Path) -> None
         create_app(work_dir=tmp_path / "new" / "dir", static_dir=tmp_path)
     )
     _upload(client, example_path)
+
+
+def test_example_model_opens_without_a_file(client: TestClient) -> None:
+    opened = client.post("/api/sessions/example")
+    assert opened.status_code == 201, opened.text
+    session = opened.json()
+    assert session["filename"] == "beispiel.ifc" and session["elementCount"] > 0
+    assert _check(client, session["id"])["state"] == "done"
+
+
+def test_standard_properties_have_german_labels(
+    client: TestClient, example_path: Path
+) -> None:
+    sid = _upload(client, example_path)
+    standard = client.get(f"/api/sessions/{sid}/properties").json()["standard"]
+    labels = {p["name"]: p["label"] for p in standard}
+    assert labels == {
+        "IsExternal": "Aussenbauteil (IsExternal)",
+        "LoadBearing": "Tragend (LoadBearing)",
+        "PredefinedType": "Bauteiltyp (PredefinedType)",
+    }
+    _check(client, sid)
+    findings = client.get(f"/api/sessions/{sid}/findings").json()["findings"]
+    assert {f["propertyLabel"] for f in findings} <= set(labels.values())

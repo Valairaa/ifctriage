@@ -9,6 +9,8 @@ import {
 } from "@/lib/api";
 import { formatConfidence, formatValue } from "@/lib/format";
 
+import { ValueInput } from "./value-input";
+
 interface Props {
   finding: Finding | null;
   element: ElementInfo | null;
@@ -33,11 +35,9 @@ export function CorrectionPanel({
   onUndo,
   onSelect,
 }: Props) {
-  const [own, setOwn] = useState<string>("");
   const [ownForAll, setOwnForAll] = useState(false);
 
   useEffect(() => {
-    setOwn("");
     setOwnForAll(false);
   }, [finding?.guid, finding?.property]);
 
@@ -160,90 +160,13 @@ export function CorrectionPanel({
 
             <div className="own">
               <span className="muted">{t.panel.own}</span>
-              {finding.options.kind === "boolean" ? (
-                <div className="choices">
-                  {[true, false].map((value) => (
-                    <button
-                      key={String(value)}
-                      disabled={busy || value === finding.currentValue}
-                      onClick={() => onDecide(targets, value, false)}
-                    >
-                      {formatValue(value)}
-                    </button>
-                  ))}
-                  {finding.currentValue !== null && (
-                    <button
-                      disabled={busy}
-                      onClick={() => onDecide(targets, null, false)}
-                    >
-                      {t.values.clear}
-                    </button>
-                  )}
-                </div>
-              ) : finding.options.kind === "text" ? (
-                <form
-                  className="choices"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const value = own.trim();
-                    if (value) onDecide(targets, value, false);
-                  }}
-                >
-                  <input
-                    value={own}
-                    list="ifctriage-own-values"
-                    maxLength={255}
-                    placeholder={t.panel.ownText}
-                    aria-label={t.panel.own}
-                    onChange={(e) => setOwn(e.target.value)}
-                  />
-                  <datalist id="ifctriage-own-values">
-                    {finding.options.values.map((value) => (
-                      <option key={String(value)} value={String(value)} />
-                    ))}
-                  </datalist>
-                  <button
-                    type="submit"
-                    disabled={
-                      busy ||
-                      own.trim() === "" ||
-                      own.trim() === finding.currentValue
-                    }
-                  >
-                    {t.panel.apply}
-                  </button>
-                  {finding.currentValue !== null && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => onDecide(targets, null, false)}
-                    >
-                      {t.values.clear}
-                    </button>
-                  )}
-                </form>
-              ) : (
-                <div className="choices">
-                  <select
-                    value={own}
-                    onChange={(e) => setOwn(e.target.value)}
-                    aria-label={t.panel.own}
-                  >
-                    <option value="">…</option>
-                    {finding.options.values.map((value) => (
-                      <option key={String(value)} value={String(value)}>
-                        {show(value)}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    disabled={busy || own === ""}
-                    onClick={() => onDecide(targets, own, false)}
-                  >
-                    {t.panel.apply}
-                  </button>
-                </div>
-              )}
+              <ValueInput
+                key={findingKey(finding)}
+                options={finding.options}
+                current={finding.currentValue}
+                busy={busy}
+                onPick={(value) => onDecide(targets, value, false)}
+              />
               {similar.length > 0 && (
                 <label className="check small">
                   <input

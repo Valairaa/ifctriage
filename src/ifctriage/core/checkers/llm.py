@@ -366,7 +366,9 @@ class LlmChecker:
             value, valid = normalize(item.get("suggested_value"), options)
             if not valid:
                 continue
-            status: Status = "wrong" if value != current else "ok"
+            status: Status = (
+                "unknown" if value is None else "ok" if value == current else "wrong"
+            )
             result[job.sample[item["id"]]] = _settle(
                 status,
                 value,

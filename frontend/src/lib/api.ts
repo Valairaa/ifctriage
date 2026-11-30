@@ -55,6 +55,8 @@ export interface PropertyChoice {
 export interface OfferedProperty {
   source: PropertySource;
   name: string;
+  /** For people, e.g. "Tragend (LoadBearing)". */
+  label: string;
   pset: string | null;
   kind: "boolean" | "text" | "enum" | "number" | "other";
   supported: boolean;
@@ -95,9 +97,15 @@ export interface Finding {
   reason: string | null;
   checker: string;
   group: string | null;
+  /** Shared by findings with the same valid values (see `FindingsResponse`). */
+  optionsId: string;
+  /** Resolved from `optionsId` by the client. */
   options: ValueOptions;
   decision: Decision | null;
 }
+
+/** A finding as the API sends it: the valid values by reference only. */
+export type FindingOut = Omit<Finding, "options">;
 
 export interface GroupInfo {
   label: string;
@@ -108,6 +116,8 @@ export interface FindingsResponse {
   summary: { ok: number; wrong: number; unknown: number; decided: number };
   elements: Record<string, ElementInfo>;
   groups: Record<string, GroupInfo>;
+  /** Each distinct set of valid values once, by id. */
+  options: Record<string, ValueOptions>;
   findings: Finding[];
 }
 
@@ -210,6 +220,9 @@ export const api = {
     return request<Session>("/sessions", { method: "POST", body: form });
   },
 
+  /** Open the built-in example model (no file needed). */
+  openExample: () => request<Session>("/sessions/example", { method: "POST" }),
+
   session: (id: string) => request<Session>(`/sessions/${id}`),
 
   deleteSession: (id: string) =>
@@ -227,14 +240,25 @@ export const api = {
   cancelCheck: (id: string) =>
     request<Session>(`/sessions/${id}/check/cancel`, { method: "POST" }),
 
-  findings: (id: string) =>
-    request<FindingsResponse>(`/sessions/${id}/findings`),
+  findings: async (id: string): Promise<FindingsResponse> => {
+    const data = await request<
+      Omit<FindingsResponse, "findings"> & { findings: FindingOut[] }
+    >(`/sessions/${id}/findings`);
+    return {
+      ...data,
+      findings: data.findings.map((f) => ({
+        ...f,
+        options: data.options[f.optionsId],
+      })),
+    };
+  },
 
+  /** Updated findings; their `options` are those of the findings response. */
   decide: (id: string, items: DecisionItem[]) =>
-    request<Finding[]>(`/sessions/${id}/decisions`, json("POST", { items })),
+    request<FindingOut[]>(`/sessions/${id}/decisions`, json("POST", { items })),
 
   undo: (id: string, items: { guid: string; property: string }[]) =>
-    request<Finding[]>(
+    request<FindingOut[]>(
       `/sessions/${id}/decisions/undo`,
       json("POST", { items }),
     ),

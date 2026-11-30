@@ -9,6 +9,22 @@
   --done: #3aa35b;
   --ok: #3aa35b;
   --accent: #1f5fbf;
+  --on-accent: #ffffff;
+  --subtle: #f0f0ec;
+  --hover: #f5f5f2;
+  --selected: #e9f0fb;
+  --wrong-bg: #fbe5e5;
+  --unknown-bg: #fcefd9;
+  --done-bg: #e1f2e6;
+  --done-text: #1d6b37;
+  --off: #c9c9c4;
+  --warn-bg: #fff6e0;
+  --info-bg: #f0f5fc;
+  --notice-bg: #fff8ec;
+  --backdrop: rgb(0 0 0 / 0.3);
+  --shadow: rgb(0 0 0 / 0.2);
+  --viewer-bg: #f4f4f2;
+  color-scheme: light dark;
   font-family:
     system-ui,
     -apple-system,
@@ -16,6 +32,37 @@
     sans-serif;
   color: var(--text);
   background: var(--bg);
+}
+
+/* Dark mode: follows the system setting. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161615;
+    --panel: #1f1f1d;
+    --line: #34342f;
+    --text: #e8e8e3;
+    --muted: #a0a09a;
+    --wrong: #ef6a6a;
+    --unknown: #f0a53a;
+    --done: #4cbf72;
+    --ok: #4cbf72;
+    --accent: #5b93ec;
+    --on-accent: #0d1420;
+    --subtle: #2a2a27;
+    --hover: #282825;
+    --selected: #1f3352;
+    --wrong-bg: #45201f;
+    --unknown-bg: #44331a;
+    --done-bg: #1c3a26;
+    --done-text: #8fd8a6;
+    --off: #55554f;
+    --warn-bg: #3d3218;
+    --info-bg: #1c2a3f;
+    --notice-bg: #3a2e18;
+    --backdrop: rgb(0 0 0 / 0.6);
+    --shadow: rgb(0 0 0 / 0.5);
+    --viewer-bg: #1b1b1a;
+  }
 }
 
 * {
@@ -63,7 +110,7 @@ button:disabled {
 button.primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: white;
+  color: var(--on-accent);
 }
 
 button.active {
@@ -127,6 +174,31 @@ button.active {
   border-color: var(--accent);
 }
 
+/* Start */
+
+.drop.busy {
+  cursor: progress;
+  border-color: var(--accent);
+}
+
+button.link.example {
+  align-self: center;
+  font-size: 0.9rem;
+}
+
+.notice.restore {
+  width: auto;
+  margin: 0.5rem 1rem 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.notice.restore span {
+  flex: 1 1 18rem;
+}
+
 .field {
   display: flex;
   flex-direction: column;
@@ -169,7 +241,7 @@ progress {
   border-radius: 999px;
   padding: 0.2rem 0.65rem;
   font-size: 0.85rem;
-  background: #f0f0ec;
+  background: var(--subtle);
 }
 
 .progress-text {
@@ -244,11 +316,11 @@ progress {
 }
 
 .row:hover {
-  background: #f5f5f2;
+  background: var(--hover);
 }
 
 .row.selected {
-  background: #e9f0fb;
+  background: var(--selected);
 }
 
 .row-title small {
@@ -275,15 +347,15 @@ progress {
 }
 
 .pill.status-wrong {
-  background: #fbe5e5;
+  background: var(--wrong-bg);
 }
 
 .pill.status-unknown {
-  background: #fcefd9;
+  background: var(--unknown-bg);
 }
 
 .pill.status-ok {
-  background: #e1f2e6;
+  background: var(--done-bg);
 }
 
 .centre {
@@ -389,7 +461,7 @@ progress {
   width: 0.55rem;
   height: 0.55rem;
   border-radius: 50%;
-  background: #c9c9c4;
+  background: var(--off);
   vertical-align: middle;
 }
 
@@ -437,7 +509,7 @@ input {
 }
 
 .warning {
-  background: #fff6e0;
+  background: var(--warn-bg);
   border-left: 3px solid var(--unknown);
   padding: 0.4rem 0.6rem;
   margin: 0;
@@ -454,12 +526,12 @@ input {
   gap: 0.5rem;
   padding: 0.5rem 0.7rem;
   border-radius: 6px;
-  background: #f0f5fc;
+  background: var(--info-bg);
   font-size: 0.9rem;
 }
 
 .llm-status.missing {
-  background: #fff6e0;
+  background: var(--warn-bg);
 }
 
 progress.mini {
@@ -476,7 +548,7 @@ progress.mini {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgb(0 0 0 / 0.3);
+  background: var(--backdrop);
   display: grid;
   place-items: center;
   z-index: 10;
@@ -492,7 +564,7 @@ progress.mini {
   display: flex;
   flex-direction: column;
   gap: 0.8rem;
-  box-shadow: 0 10px 40px rgb(0 0 0 / 0.2);
+  box-shadow: 0 10px 40px var(--shadow);
 }
 
 .modal-actions {
@@ -528,14 +600,14 @@ progress.mini {
 
 .provider.active {
   border-color: var(--accent);
-  background: #f0f5fc;
+  background: var(--info-bg);
 }
 
 .badge {
   margin-left: auto;
   font-size: 0.7rem;
-  background: #e1f2e6;
-  color: #1d6b37;
+  background: var(--done-bg);
+  color: var(--done-text);
   border-radius: 999px;
   padding: 0 0.45rem;
 }
@@ -564,7 +636,7 @@ progress.mini {
 }
 
 .similar {
-  background: #f0f5fc;
+  background: var(--info-bg);
   border-radius: 6px;
   padding: 0.4rem 0.6rem;
   margin: 0;
@@ -767,7 +839,7 @@ progress.mini {
   padding: 0.6rem 0.8rem;
   border: 1px solid var(--unknown);
   border-radius: 8px;
-  background: #fff8ec;
+  background: var(--notice-bg);
 }
 
 .spinner {
@@ -785,4 +857,53 @@ progress.mini {
   to {
     transform: rotate(360deg);
   }
+}
+
+/* Element list: only the rows in view are rendered */
+
+.list-rows {
+  position: relative;
+  width: 100%;
+}
+
+.list-row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+}
+
+.group-head .group-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.group-head .group-title button.link {
+  font-size: 0.75rem;
+  text-transform: none;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+.bulk {
+  margin: 0 0.75rem 0.6rem;
+  padding: 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.bulk p {
+  margin: 0;
+}
+
+.bulk-value {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
 }
