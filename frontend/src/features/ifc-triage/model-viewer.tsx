@@ -86,7 +86,7 @@ export function ModelViewer({
     const container = containerRef.current;
     if (!container) return;
     const renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setClearColor(0xf4f4f2);
+    renderer.setClearColor(viewerBackground());
     renderer.localClippingEnabled = true;
     container.appendChild(renderer.domElement);
     let pixelRatio = Math.min(window.devicePixelRatio, 2);
@@ -114,6 +114,14 @@ export function ModelViewer({
       renderer.render(scene, camera);
     };
     controls.addEventListener("change", request);
+
+    // Light or dark, as the page: follow a change of the system setting.
+    const scheme = window.matchMedia("(prefers-color-scheme: dark)");
+    const onScheme = () => {
+      renderer.setClearColor(viewerBackground());
+      request();
+    };
+    scheme.addEventListener("change", onScheme);
 
     const viewer: Viewer = {
       renderer,
@@ -199,6 +207,7 @@ export function ModelViewer({
 
     return () => {
       disposed = true;
+      scheme.removeEventListener("change", onScheme);
       cancelAnimationFrame(frame);
       observer.disconnect();
       controls.dispose();
@@ -358,6 +367,14 @@ function uniform(
     );
   geometry.applyMatrix4(matrix);
   return geometry;
+}
+
+/** The page's viewer background (CSS variable, differs in dark mode). */
+function viewerBackground(): THREE.Color {
+  const css = getComputedStyle(document.documentElement)
+    .getPropertyValue("--viewer-bg")
+    .trim();
+  return new THREE.Color(css || "#f4f4f2");
 }
 
 function roleOf(
