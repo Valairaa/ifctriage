@@ -295,8 +295,8 @@ def build_router(
     def export(
         session: OwnedSession, kind: Literal["ifc", "bcf", "csv"]
     ) -> FileResponse:
-        _require_done(session)
         with session.lock:
+            _require_done(session)
             decisions = list(session.decisions.values())
             open_findings = [
                 f
@@ -310,6 +310,8 @@ def build_router(
         try:
             if kind == "ifc":
                 with session.lock:  # the model is changed while writing
+                    # A check started meanwhile reads the model: don't touch it.
+                    _require_done(session)
                     write_corrections(
                         session.model, target, decisions, session.properties
                     )
@@ -327,6 +329,9 @@ def build_router(
             else:
                 write_changelog(target, session.elements, decisions)
                 name, media = f"{session.stem}_changes.csv", "text/csv"
+        except HTTPException:
+            target.unlink(missing_ok=True)
+            raise
         except Exception:
             logger.exception("Export %s failed", kind)
             target.unlink(missing_ok=True)
