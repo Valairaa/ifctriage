@@ -257,7 +257,10 @@ def test_api_lists_and_checks_chosen_properties(tmp_path: Path) -> None:
     assert {f["property"] for f in data["findings"]} <= set(data["properties"])
 
     facade = next(f for f in data["findings"] if f["property"] == FACADE_KEY)
-    assert facade["options"]["kind"] == "text"
+    assert data["options"][facade["optionsId"]]["kind"] == "text"
+    # each distinct value set is sent once, not with every finding
+    assert len(data["options"]) < len(data["findings"])
+    assert {f["optionsId"] for f in data["findings"]} == set(data["options"])
     item = {"guid": facade["guid"], "property": FACADE_KEY}
     empty = client.post(
         f"/api/sessions/{sid}/decisions", json={"items": [{**item, "value": ""}]}

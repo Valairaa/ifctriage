@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { t } from "@/i18n/messages";
 import {
   type Finding,
+  type FindingOut,
   type FindingsResponse,
   type Session,
   type Value,
@@ -137,15 +138,17 @@ export function ReviewWorkspace({ session, fingerprint, onDecidedChange }: Props
     [similar],
   );
 
-  const replace = useCallback((updated: Finding[]) => {
+  // Updated findings keep their resolved `options`.
+  const replace = useCallback((updated: FindingOut[]) => {
     const next = new Map(updated.map((f) => [findingKey(f), f]));
     setData((current) =>
       current
         ? {
             ...current,
-            findings: current.findings.map(
-              (f) => next.get(findingKey(f)) ?? f,
-            ),
+            findings: current.findings.map((f) => {
+              const changed = next.get(findingKey(f));
+              return changed ? { ...f, ...changed } : f;
+            }),
           }
         : current,
     );

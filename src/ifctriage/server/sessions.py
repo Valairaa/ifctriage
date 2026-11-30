@@ -53,6 +53,9 @@ class Session:
     elements: dict[str, ElementInfo] = field(default_factory=dict)
     findings: dict[FindingKey, Finding] = field(default_factory=dict)
     options: dict[FindingKey, ValueOptions] = field(default_factory=dict)
+    option_ids: dict[FindingKey, str] = field(default_factory=dict)
+    """Finding -> id of its value set; equal sets share one id."""
+    option_sets: dict[str, ValueOptions] = field(default_factory=dict)
     decisions: dict[FindingKey, Decision] = field(default_factory=dict)
     groups: dict[str, GroupInfo] = field(default_factory=dict)
     scene: SceneExport | None = None

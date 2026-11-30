@@ -6,6 +6,7 @@ background thread; the browser polls ``GET /sessions/{id}`` for its progress
 and can cancel it.
 """
 
+import json
 import logging
 import shutil
 import threading
@@ -37,7 +38,12 @@ from ifctriage.core.llm import PROVIDERS, LlmClient, LlmConfig, LlmError
 from ifctriage.core.model import Decision
 from ifctriage.core.profiles import Profile
 from ifctriage.core.progress import CheckCancelledError, scaled
-from ifctriage.core.properties import PROPERTIES, PropertySpec, is_unset
+from ifctriage.core.properties import (
+    PROPERTIES,
+    PropertySpec,
+    ValueOptions,
+    is_unset,
+)
 from ifctriage.core.triage import run_triage
 from ifctriage.example import write_example_model
 from ifctriage.server.llm_settings import LlmSettings
@@ -432,6 +438,7 @@ def _run_check(
         options = {
             key: specs[key[1]].options(context.by_guid[key[0]]) for key in findings
         }
+        option_ids, option_sets = _option_sets(options)
     except CheckCancelledError:
         _finish(session, "cancelled", None)
         return
@@ -449,11 +456,40 @@ def _run_check(
         session.elements = result.elements
         session.findings = findings
         session.options = options
+        session.option_ids, session.option_sets = option_ids, option_sets
         session.properties = specs
         session.groups = result.groups
         session.decisions = {}
         session.scene = scene
         session.state, session.progress, session.message = "done", 1.0, None
+
+
+def _option_sets(
+    options: dict[FindingKey, ValueOptions],
+) -> tuple[dict[FindingKey, str], dict[str, ValueOptions]]:
+    """Give equal value sets one id, so the API sends each set only once.
+
+    A classification offers up to 300 codes with titles; sent with each of
+    thousands of findings, that is megabytes for the same few lists.
+    """
+    ids: dict[FindingKey, str] = {}
+    sets: dict[str, ValueOptions] = {}
+    by_content: dict[str, str] = {}
+    for key, value_options in options.items():
+        content = json.dumps(
+            [value_options.kind, value_options.values, value_options.labels],
+            default=str,
+        )
+        set_id = by_content.get(content)
+        if set_id is None:
+            set_id = by_content[content] = f"o{len(sets) + 1}"
+            sets[set_id] = value_options
+        ids[key] = set_id
+    return ids, sets
+
+
+def _options_out(options: ValueOptions) -> OptionsOut:
+    return OptionsOut(kind=options.kind, values=options.values, labels=options.labels)
 
 
 def _start(job: Callable[[], None]) -> None:
@@ -510,7 +546,6 @@ def _session_out(session: Session) -> SessionOut:
 
 def _finding_out(session: Session, key: FindingKey) -> FindingOut:
     finding = session.findings[key]
-    options = session.options[key]
     decision = session.decisions.get(key)
     return FindingOut(
         guid=finding.guid,
@@ -525,9 +560,7 @@ def _finding_out(session: Session, key: FindingKey) -> FindingOut:
         reason=finding.reason,
         checker=finding.checker,
         group=finding.group,
-        options=OptionsOut(
-            kind=options.kind, values=options.values, labels=options.labels
-        ),
+        options_id=session.option_ids[key],
         decision=DecisionOut(
             new_value=decision.new_value,
             accepted_suggestion=decision.accepted_suggestion,
@@ -547,6 +580,7 @@ def _findings_out(session: Session) -> FindingsOut:
         open_keys = [k for k, f in session.findings.items() if f.status != "ok"]
         guids = {guid for guid, _ in open_keys}
         group_ids = {session.findings[k].group for k in open_keys}
+        option_ids = {session.option_ids[k] for k in open_keys}
         return FindingsOut(
             summary=Summary(**counts, decided=len(session.decisions)),
             elements={
@@ -562,6 +596,11 @@ def _findings_out(session: Session) -> FindingsOut:
             properties={
                 key: PropertyInfoOut(label=spec.label, source=_source(spec))
                 for key, spec in session.properties.items()
+            },
+            options={
+                set_id: _options_out(value_options)
+                for set_id, value_options in session.option_sets.items()
+                if set_id in option_ids
             },
             findings=[_finding_out(session, key) for key in open_keys],
         )

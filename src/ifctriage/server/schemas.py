@@ -116,7 +116,8 @@ class FindingOut(ApiModel):
     reason: str | None
     checker: str
     group: str | None
-    options: OptionsOut
+    options_id: str
+    """Key into ``FindingsOut.options``: many findings share the same values."""
     decision: DecisionOut | None
 
 
@@ -137,6 +138,8 @@ class FindingsOut(ApiModel):
     elements: dict[str, ElementOut]
     groups: dict[str, GroupOut]
     properties: dict[str, PropertyInfoOut]
+    options: dict[str, OptionsOut]
+    """The valid values, once per distinct set (see ``FindingOut.options_id``)."""
     findings: list[FindingOut]
 
 
